@@ -148,6 +148,60 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FactoryTakeoverReplacesOlderExternalImportAndPrunesStaleVersions()
+    {
+        PluginSystemService seed = Create();
+        await seed.InitializeAsync([]);
+        Assert.True(seed.InstallPack(Pack("1.0.0")).Accepted);
+        string externalDirectory = seed.Registry.Current.Plugins[Id].InstalledVersions.Single().Path;
+        Pack("1.1.0");
+        string stage = Path.Combine(_root, "stage-1.1.0");
+        FactoryPackDefinition factory = new()
+        {
+            PluginId = Id,
+            Version = "1.1.0",
+            Files = Directory.GetFiles(stage).Select(path => new FactoryPackFile(Path.GetFileName(path), () => File.ReadAllBytes(path))).ToList(),
+        };
+
+        PluginSystemService restarted = Create();
+        await restarted.InitializeAsync([factory]);
+        PluginRegistryEntry updated = restarted.Registry.Current.Plugins[Id];
+        Assert.Equal("1.1.0", updated.SelectedVersion);
+        InstalledVersionRecord embedded = Assert.Single(updated.InstalledVersions);
+        Assert.Equal(InstalledVersionRecord.SourceBuiltIn, embedded.Source);
+        Assert.False(Directory.Exists(externalDirectory));
+    }
+
+    [Fact]
+    public async Task FactoryKeepsNewerExternalSelectionAndDoesNotPrune()
+    {
+        PluginSystemService seed = Create();
+        await seed.InitializeAsync([]);
+        Assert.True(seed.InstallPack(Pack("1.0.0")).Accepted);
+        Assert.True(seed.InstallPack(Pack("2.0.0")).Accepted);
+        seed.Registry.Mutate(data =>
+        {
+            data.Plugins[Id] = data.Plugins[Id] with { SelectedVersion = "2.0.0" };
+        });
+        InstalledVersionRecord[] external = [.. seed.Registry.Current.Plugins[Id].InstalledVersions];
+        Pack("1.1.0");
+        string stage = Path.Combine(_root, "stage-1.1.0");
+        FactoryPackDefinition factory = new()
+        {
+            PluginId = Id,
+            Version = "1.1.0",
+            Files = Directory.GetFiles(stage).Select(path => new FactoryPackFile(Path.GetFileName(path), () => File.ReadAllBytes(path))).ToList(),
+        };
+
+        PluginSystemService restarted = Create();
+        await restarted.InitializeAsync([factory]);
+        PluginRegistryEntry updated = restarted.Registry.Current.Plugins[Id];
+        Assert.Equal("2.0.0", updated.SelectedVersion);
+        Assert.Equal(external.Length + 1, updated.InstalledVersions.Count);
+        Assert.All(external, record => Assert.True(Directory.Exists(record.Path)));
+    }
+
+    [Fact]
     public async Task SetEnabledWaitsForLifecycleGateBeforeChangingRegistry()
     {
         PluginSystemService service = Create();

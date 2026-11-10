@@ -22,6 +22,7 @@ public sealed partial class PluginSystemService
         {
             MaterializeFactoryPack(pack);
             SelectUpdatedFactoryPack(pack);
+            PruneSupersededFactoryVersions(pack);
         }
 
         ValidatePendingUpdatesBeforeStartup();
@@ -74,6 +75,70 @@ public sealed partial class PluginSystemService
             data.Plugins[pack.PluginId] = data.Plugins[pack.PluginId] with { SelectedVersion = pack.Version };
         });
         ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' upgraded from {entry.SelectedVersion} to {pack.Version} before startup.");
+    }
+
+    /// <summary>
+    /// A factory pack is the trust anchor for its plugin id. Versions imported from external
+    /// dcpacks before the plugin became built-in (and superseded built-in versions) have no
+    /// upgrade path once the embedded content is installed: the manager correctly refuses to
+    /// uninstall a built-in plugin, so leftovers would be stuck forever. Once the embedded
+    /// version is materialized and selected, remove every other installed version of the same
+    /// plugin from disk and registry. Selection only moves to the embedded build under the
+    /// same consent rules as <see cref="SelectUpdatedFactoryPack"/>; when those rules refuse
+    /// (pending update, newer external build, new permissions), nothing is pruned and the
+    /// user keeps full control.
+    /// </summary>
+    private void PruneSupersededFactoryVersions(FactoryPackDefinition pack)
+    {
+        PluginRegistryEntry entry = _registry.Current.Plugins[pack.PluginId];
+        InstalledVersionRecord? selected = entry.InstalledVersions.FirstOrDefault(version => version.Version == entry.SelectedVersion);
+        if (selected is null || entry.PendingUpdate is not null) return;
+
+        bool selectedIsEmbedded = selected.Version == pack.Version;
+        bool canTakeOverExternal = !selectedIsEmbedded
+            && !string.Equals(selected.Source, InstalledVersionRecord.SourceBuiltIn, StringComparison.Ordinal)
+            && PluginManifestValidator.TryCompareSemVer(pack.Version, entry.SelectedVersion, out int comparison)
+            && comparison > 0;
+        if (!selectedIsEmbedded)
+        {
+            if (!canTakeOverExternal) return;
+            InstalledVersionRecord target = entry.InstalledVersions.Single(version => version.Version == pack.Version);
+            PluginPackageInstaller.ValidateExtractedPackage(target.Path, _isOfficialNamespace, out PackageValidationResult validation);
+            if (!validation.Accepted || validation.Manifest.Permissions.Except(entry.ApprovedPermissions, StringComparer.Ordinal).Any()) return;
+        }
+
+        string installedRoot = Path.GetFullPath(_paths.InstalledRoot) + Path.DirectorySeparatorChar;
+        List<InstalledVersionRecord> removable = [];
+        foreach (InstalledVersionRecord record in entry.InstalledVersions)
+        {
+            if (record.Version == pack.Version) continue;
+            try
+            {
+                string full = Path.GetFullPath(record.Path);
+                // Never touch anything outside the managed plugins root, even if a record
+                // was pointed there by an older host or a hand-edited registry.
+                if (!full.StartsWith(installedRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                if (Directory.Exists(full)) Directory.Delete(full, recursive: true);
+                removable.Add(record);
+            }
+            catch (Exception exception)
+            {
+                ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' keeps version {record.Version}: {exception.Message}");
+            }
+        }
+        if (removable.Count == 0) return;
+
+        bool selectionMoves = removable.Any(record => record.Version == entry.SelectedVersion);
+        _registry.Mutate(data =>
+        {
+            PluginRegistryEntry current = data.Plugins[pack.PluginId];
+            data.Plugins[pack.PluginId] = current with
+            {
+                InstalledVersions = [.. current.InstalledVersions.Where(version => removable.All(record => record.Version != version.Version))],
+                SelectedVersion = selectionMoves ? pack.Version : current.SelectedVersion,
+            };
+        });
+        ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' pruned superseded version(s) {string.Join(", ", removable.Select(record => record.Version))}; selection is '{(selectionMoves ? pack.Version : entry.SelectedVersion)}'.");
     }
 
     private void ValidatePendingUpdatesBeforeStartup()
