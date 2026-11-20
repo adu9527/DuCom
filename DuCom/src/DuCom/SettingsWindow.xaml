@@ -478,7 +478,21 @@
                         <Grid>
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                             <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Style="{DynamicResource Style.SettingsPageTitle}" Text="{DynamicResource Menu.Tools.Plugins}" />
+                                <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
+                                    <Button Margin="0,0,10,0" Padding="10,4" FontSize="{DynamicResource Fs.Small}" Style="{StaticResource Style.ToolbarPrimary}"
+                                            Command="{Binding PluginManager.InstallPluginCommand}" Content="{DynamicResource Plugins.Install}" />
+                                    <Button Margin="0,0,8,0" Padding="8,4" FontSize="{DynamicResource Fs.Small}"
+                                            Command="{Binding PluginManager.EnableAllPluginsCommand}" Content="{DynamicResource Plugins.EnableAll}" />
+                                    <Button Margin="0,0,8,0" Padding="8,4" FontSize="{DynamicResource Fs.Small}"
+                                            Command="{Binding PluginManager.DisableAllPluginsCommand}" Content="{DynamicResource Plugins.DisableAll}" />
+                                    <Button Padding="8,4" FontSize="{DynamicResource Fs.Small}"
+                                            Command="{Binding PluginManager.RefreshPluginsCommand}" Content="{DynamicResource Plugins.Refresh}" />
+                                </WrapPanel>
                             </Grid>
                             <local:PluginManagerControl Grid.Row="1"
                                                         HorizontalAlignment="Stretch"
@@ -571,12 +585,8 @@
                                              <TextBlock FontFamily="{Binding LogFontFamily}" FontSize="{Binding LogFontSize}" Foreground="{DynamicResource Brush.LogText}" Text="[15:42:18.237] Device boot complete 设备启动完成" />
                                          </Border>
                                          <CheckBox Margin="0,18,0,0"
-                                                   Content="{DynamicResource Settings.ShowCoverPage}"
-                                                   IsChecked="{Binding ShowCoverPage}" />
-                                         <CheckBox Margin="0,10,0,0"
                                                    Content="{DynamicResource Settings.CoverPageAnimation}"
-                                                   IsChecked="{Binding CoverPageAnimationEnabled}"
-                                                   IsEnabled="{Binding ShowCoverPage}" />
+                                                   IsChecked="{Binding CoverPageAnimationEnabled}" />
                                  <Button Margin="0,18,0,12"
                                         HorizontalAlignment="Left"
                                         Command="{Binding RestoreAppearanceDefaultsCommand}"

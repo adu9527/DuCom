@@ -5,21 +5,20 @@ namespace DuCom.Core.Logging;
 public readonly record struct LogFolderQuotaResult(int DeletedFiles, long DeletedBytes, long RemainingBytes);
 
 /// <summary>
-/// Applies a soft byte quota to owned files in one leaf folder, oldest first. Unmanaged files
-/// neither count toward the quota nor become deletion candidates. Explicit paths and live
-/// writer leases (active and most recent complete segments) are exempt, so retention can
-/// exceed the quota. Locked or vanished files are skipped instead of failing the caller.
+/// Applies a soft byte quota to serial log files in one leaf folder, oldest first. Files that
+/// fail the managed-file predicate neither count toward the quota nor become deletion candidates.
+/// Explicit paths and live writer leases (active and most recent complete segments) are exempt,
+/// so retention can exceed the quota. Locked or vanished files are skipped instead of failing
+/// the caller.
 /// </summary>
 public static class LogFolderQuota
 {
-    /// <summary>Soft quota for owned files; protected active/recent segments may exceed it.</summary>
+    /// <summary>Soft quota for serial logs; protected active/recent segments may exceed it.</summary>
     public const long DefaultQuotaBytes = 30L * 1024 * 1024;
 
     private static readonly ConcurrentDictionary<string, long> NextCheckTimestamps = new(StringComparer.OrdinalIgnoreCase);
     internal static readonly object SyncRoot = new();
     private static readonly Dictionary<string, int> ProtectedFiles = new(StringComparer.OrdinalIgnoreCase);
-    private const string OwnershipSuffix = ".ducom-owned";
-    private const string OwnershipContent = "DuCom session log v1";
 
     internal static IDisposable Protect(string path)
     {
@@ -52,26 +51,6 @@ public static class LogFolderQuota
     internal static bool IsProtected(string path)
     {
         lock (SyncRoot) return ProtectedFiles.ContainsKey(Path.GetFullPath(path));
-    }
-
-    internal static void MarkSerialFile(string path)
-    {
-        // Never adopt historical files by extension or a user-customizable name.
-        try
-        {
-            using StreamWriter marker = new(new FileStream(path + OwnershipSuffix, FileMode.CreateNew, FileAccess.Write));
-            marker.Write(OwnershipContent);
-        }
-        catch (IOException) { /* No ownership proof: retain rather than risk another file. */ }
-        catch (UnauthorizedAccessException) { /* Logging itself must still work. */ }
-    }
-
-    internal static bool IsOwnedSerialFile(string directory, string fileName)
-    {
-        if (!IsSerialLogFile(fileName)) return false;
-        try { return File.ReadAllText(Path.Combine(directory, fileName) + OwnershipSuffix) == OwnershipContent; }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>
@@ -174,8 +153,6 @@ public static class LogFolderQuota
                 total -= length;
                 deletedBytes += length;
                 deletedFiles++;
-                string marker = file.FullName + OwnershipSuffix;
-                if (File.Exists(marker) && File.ReadAllText(marker) == OwnershipContent) File.Delete(marker);
             }
             catch (Exception)
             {
@@ -186,7 +163,10 @@ public static class LogFolderQuota
         return new(deletedFiles, deletedBytes, total);
     }
 
-    /// <summary>Serial receive logs are the only .txt files this application writes.</summary>
+    /// <summary>
+    /// Serial folders are application-owned deep paths, so every .txt there participates in
+    /// the quota; files with other extensions (user notes, tool output) are never touched.
+    /// </summary>
     public static bool IsSerialLogFile(string fileName) =>
         fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
 

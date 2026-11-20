@@ -390,7 +390,7 @@ public sealed class SessionLogWriter : IAsyncDisposable
                             // A new run must not erase the only complete segment left by a
                             // previous run just because the rotation size exceeds the quota.
                             string? previous = new DirectoryInfo(outputDirectory).EnumerateFiles("*.txt")
-                                .Where(file => LogFolderQuota.IsOwnedSerialFile(outputDirectory, file.Name) && !LogFolderQuota.IsProtected(file.FullName))
+                                .Where(file => LogFolderQuota.IsSerialLogFile(file.Name) && !LogFolderQuota.IsProtected(file.FullName))
                                 .OrderByDescending(file => file.LastWriteTimeUtc)
                                 .ThenByDescending(file => file.Name, StringComparer.Ordinal)
                                 .Select(file => file.FullName).FirstOrDefault();
@@ -406,7 +406,6 @@ public sealed class SessionLogWriter : IAsyncDisposable
                         {
                             AutoFlush = false,
                         };
-                        if (_options.FolderQuotaBytes > 0) LogFolderQuota.MarkSerialFile(path);
                         Volatile.Write(ref _currentFilePath, path);
                         _createdFilePaths.Add(path);
                         currentBytes = 0;
@@ -415,7 +414,7 @@ public sealed class SessionLogWriter : IAsyncDisposable
                         LogFolderQuota.Enforce(
                             outputDirectory,
                             _options.FolderQuotaBytes,
-                            name => LogFolderQuota.IsOwnedSerialFile(outputDirectory, name));
+                            LogFolderQuota.IsSerialLogFile);
                     }
                 }
 

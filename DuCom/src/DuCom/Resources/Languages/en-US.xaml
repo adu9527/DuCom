@@ -139,7 +139,6 @@
     <system:String x:Key="Settings.ResetOpacity">Reset opacity</system:String>
     <system:String x:Key="Settings.LogFontFamily">Log font</system:String>
     <system:String x:Key="Settings.FontPreview">Font preview</system:String>
-    <system:String x:Key="Settings.ShowCoverPage">Show cover page</system:String>
     <system:String x:Key="Settings.CoverPageAnimation">Cover page animation</system:String>
     <system:String x:Key="Cover.Subtitle">SERIAL COMMUNICATION · DEBUG</system:String>
     <system:String x:Key="Settings.PrivateMemoryMonitor">Private memory warning</system:String>

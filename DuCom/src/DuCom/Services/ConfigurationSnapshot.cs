@@ -54,7 +54,6 @@ internal sealed record ConfigurationSnapshot(
     bool ShowHiddenPorts = false,
     bool ShowSerialPorts = true,
     bool ShowVirtualPorts = true,
-    bool ShowCoverPage = true,
     bool CoverPageAnimationEnabled = true,
     int TelnetPort = 23,
     bool TelnetAllowRemote = false,

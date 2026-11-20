@@ -139,7 +139,6 @@
     <system:String x:Key="Settings.ResetOpacity">重置透明度</system:String>
     <system:String x:Key="Settings.LogFontFamily">日志字体</system:String>
     <system:String x:Key="Settings.FontPreview">字体预览</system:String>
-    <system:String x:Key="Settings.ShowCoverPage">显示封面页</system:String>
     <system:String x:Key="Settings.CoverPageAnimation">封面页动画效果</system:String>
     <system:String x:Key="Cover.Subtitle">串口通信 · 调试</system:String>
     <system:String x:Key="Settings.PrivateMemoryMonitor">私有内存告警</system:String>

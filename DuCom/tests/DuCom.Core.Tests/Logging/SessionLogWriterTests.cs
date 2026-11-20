@@ -315,14 +315,16 @@ public sealed class SessionLogWriterTests
         Assert.Equal(2, files.Length);
         Assert.Equal(options.RotationBytes, new FileInfo(files[0]).Length);
         Assert.Equal("tail", File.ReadAllText(files[1]));
-        Assert.Equal(2, Directory.GetFiles(directory.Path, "*.ducom-owned").Length);
+        Assert.Empty(Directory.GetFiles(directory.Path, "*.ducom-owned"));
         Assert.Null(writer.Fault);
     }
 
     [Fact]
-    public async Task QuotaProtectsOtherLiveWritersAndNeverAdoptsForeignTextFiles()
+    public async Task QuotaProtectsLiveWritersAndCleansForeignTextFiles()
     {
         using TemporaryDirectory directory = new();
+        // Foreign .txt files in a serial folder participate in the quota: oldest first, they
+        // are deleted before any live writer's protected segments.
         string foreign = Path.Combine(directory.Path, "notes.txt");
         await File.WriteAllTextAsync(foreign, new string('n', 100));
         await using SessionLogWriter first = new(new(directory.Path, "COM1", 8, FileNameFormat: "{Port}-{Segment}", FolderQuotaBytes: 1), new LoadMetrics());
@@ -338,13 +340,13 @@ public sealed class SessionLogWriterTests
         Assert.True(await first.WriteAsync(new("!")));
         await first.StopAsync();
         await second.StopAsync();
-        Assert.Equal(new string('n', 100), File.ReadAllText(foreign));
+        Assert.False(File.Exists(foreign));
         Assert.Null(first.Fault);
         Assert.Null(second.Fault);
     }
 
     [Fact]
-    public async Task NewRunRetainsLatestOwnedCompleteSegmentAboveQuota()
+    public async Task NewRunRetainsLatestCompleteSegmentAboveQuota()
     {
         using TemporaryDirectory directory = new();
         SessionLogWriterOptions options = new(directory.Path, "COM3", 8, FileNameFormat: "run-{Segment}", FolderQuotaBytes: 1);
@@ -363,7 +365,7 @@ public sealed class SessionLogWriterTests
     }
 
     [Fact]
-    public async Task DisabledQuotaCreatesNoOwnershipMarkersAndKeepsAllSegments()
+    public async Task DisabledQuotaKeepsAllSegments()
     {
         using TemporaryDirectory directory = new();
         await using SessionLogWriter writer = new(new(directory.Path, "COM3", 8, FolderQuotaBytes: 0), new LoadMetrics());
@@ -371,7 +373,6 @@ public sealed class SessionLogWriterTests
         for (int index = 0; index < 3; index++) Assert.True(await writer.WriteAsync(new("12345678")));
         await writer.StopAsync();
         Assert.Equal(3, Directory.GetFiles(directory.Path, "*.txt").Length);
-        Assert.Empty(Directory.GetFiles(directory.Path, "*.ducom-owned"));
     }
 
     private static async Task<string> WaitForSingleLogFileAsync(string directoryPath)

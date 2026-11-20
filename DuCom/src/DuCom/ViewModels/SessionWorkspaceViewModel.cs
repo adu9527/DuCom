@@ -151,7 +151,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         RememberPortOverride(session.PortName);
     }
 
-    internal async Task<SessionViewModel?> OpenPortAsync(string portName, bool showFailureDialog)
+    internal async Task<SessionViewModel?> OpenPortAsync(string portName)
     {
         if (!_discoveredPorts.Contains(portName))
         {
@@ -214,11 +214,8 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             string message = _callbacks.Localize("Status.OpenFailed").Replace("{0}", session.FaultMessage, StringComparison.Ordinal);
             _callbacks.SetStatus(message);
             Program.DiagnosticLog?.Warning($"Open failed. Port={portName}; Result={result}; Fault={session.FaultMessage}; CreatedNew={created}");
-            if (showFailureDialog && ThemedMessageDialog.ShowOpenFailure(
-                    Application.Current.MainWindow, message, _callbacks.Localize("Connection.OpenFailedTitle"), session))
-            {
-                await CloseSessionAsync(session);
-            }
+            // No modal dialog: the in-page fault warning already shows the same message
+            // with retry, and its close button closes the failed session directly.
         }
         else
         {
@@ -248,7 +245,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             Program.DiagnosticLog?.Information($"Close command completed. Port={session.PortName}; IsOpen={session.IsOpen}; Fault={session.FaultMessage}; LogFile={logPath}");
             NotifyCommandStates();
         }
-        else await OpenPortAsync(portName, true);
+        else await OpenPortAsync(portName);
     }
 
     [RelayCommand(CanExecute = nameof(CanClose))]
@@ -305,7 +302,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         if (session.IsBusy || !Sessions.Contains(session) || !_discoveredPorts.Contains(session.PortName)) return;
         try
         {
-            if (session.IsOpen) await session.CloseAsync(); else await OpenPortAsync(session.PortName, true);
+            if (session.IsOpen) await session.CloseAsync(); else await OpenPortAsync(session.PortName);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or OperationCanceledException)
         {
@@ -330,7 +327,6 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         if (!await _callbacks.PrepareSessionClose(session)) return false;
         bool selected = ReferenceEquals(SelectedSession, session);
         int index = Sessions.IndexOf(session);
-        ThemedMessageDialog.CloseOpenFailureFor(session);
         RememberPortOverride(session.PortName);
         _callbacks.CloseToolWindows(session.PortName);
         if (RightSessions.Contains(session)) RemoveRightSession(session);
@@ -550,7 +546,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
                     Program.DiagnosticLog?.Warning($"Persisted session port is not currently available. Port={port}");
                     continue;
                 }
-                if (await OpenPortAsync(port, false) is null) Program.DiagnosticLog?.Warning($"Persisted session could not be reopened. Port={port}");
+                if (await OpenPortAsync(port) is null) Program.DiagnosticLog?.Warning($"Persisted session could not be reopened. Port={port}");
             }
             HashSet<string> rightPorts = new(_persistedRightPanePorts, StringComparer.OrdinalIgnoreCase);
             SessionViewModel? left = Sessions.FirstOrDefault(session => session.IsOpen && !rightPorts.Contains(session.PortName) &&
@@ -645,7 +641,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         SessionViewModel session = new(_callbacks.CreateWorkspaceSession(options), preferences.ReceiveMode,
             preferences.TimestampEnabled, preferences.LoggingEnabled, preferences.SendMode, preferences.Newline,
             preferences.FollowEnd, preferences.FilterEnabled, _callbacks.GetHighlightProjects(), preferences.HighlightRuleProjectId);
-        session.ReopenRequested = async item => await OpenPortAsync(item.PortName, true);
+        session.ReopenRequested = async item => await OpenPortAsync(item.PortName);
         session.ConnectionClosed = item => { if (Sessions.Contains(item)) SelectAvailableSession(); };
         session.ConnectionFaulted = item =>
         {

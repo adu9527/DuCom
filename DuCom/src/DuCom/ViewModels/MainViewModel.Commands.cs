@@ -9,7 +9,7 @@ namespace DuCom.ViewModels;
 
 public partial class MainViewModel
 {
-    [RelayCommand(CanExecute = nameof(CanOpen))] private Task OpenAsync() => Workspace.OpenPortAsync(SelectedPort!, true);
+    [RelayCommand(CanExecute = nameof(CanOpen))] private Task OpenAsync() => Workspace.OpenPortAsync(SelectedPort!);
     private bool CanOpen() => SelectedPort is { } port &&
         _discoveredPortNames.Contains(port, StringComparer.OrdinalIgnoreCase);
 

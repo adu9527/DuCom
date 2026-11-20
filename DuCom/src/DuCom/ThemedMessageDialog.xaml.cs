@@ -106,32 +106,6 @@ public partial class ThemedMessageDialog : FluentWindow
         _ = dialog.ShowDialog();
     }
 
-    public static bool ShowOpenFailure(Window? owner, string message, string title, object session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        ThemedMessageDialog dialog = Create(owner, message, title, ThemedMessageDialogKind.Error);
-        dialog.Tag = session;
-        dialog.PrimaryButton.Content = GetResourceString("Dialog.OK", "OK");
-        dialog.SecondaryButton.Visibility = Visibility.Collapsed;
-
-        // Both OK and the title-bar X dismiss the warning while keeping the
-        // failed session available for parameter changes and retrying.
-        _ = dialog.ShowDialog();
-        return false;
-    }
-
-    public static void CloseOpenFailureFor(object session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        foreach (ThemedMessageDialog dialog in Application.Current.Windows.OfType<ThemedMessageDialog>().ToArray())
-        {
-            if (ReferenceEquals(dialog.Tag, session))
-            {
-                dialog.Close();
-            }
-        }
-    }
-
     private static ThemedMessageDialog Create(Window? owner, string message, string title, ThemedMessageDialogKind kind)
     {
         ThemedMessageDialog dialog = new()

@@ -110,7 +110,6 @@ public partial class MainViewModel
         SearchOpacity = 1d;
         LogFontSize = SettingsCatalog.DefaultLogFontSize;
         LogFontFamily = SettingsCatalog.DefaultLogFontFamily;
-        ShowCoverPage = true;
         CoverPageAnimationEnabled = true;
     }
 

@@ -108,7 +108,6 @@ public partial class MainViewModel
         ShowHiddenPorts,
         ShowSerialPorts,
         ShowVirtualPorts,
-        ShowCoverPage,
         CoverPageAnimationEnabled,
         TelnetPort,
         TelnetAllowRemote,
@@ -203,7 +202,6 @@ public partial class MainViewModel
             ShowHiddenPorts = snapshot.ShowHiddenPorts;
             ShowSerialPorts = snapshot.ShowSerialPorts;
             ShowVirtualPorts = snapshot.ShowVirtualPorts;
-            ShowCoverPage = snapshot.ShowCoverPage;
             CoverPageAnimationEnabled = snapshot.CoverPageAnimationEnabled;
             TelnetPort = plan.TelnetPort;
             TelnetAllowRemote = snapshot.TelnetAllowRemote;

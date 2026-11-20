@@ -98,9 +98,10 @@
                         </Grid.RowDefinitions>
                         <Button HorizontalAlignment="Right"
                                 Style="{StaticResource Style.ToolbarIconButton}"
-                                Command="{Binding DismissFaultWarningCommand}"
-                                ToolTip="{DynamicResource Connection.DismissWarning}"
-                                AutomationProperties.Name="{DynamicResource Connection.DismissWarning}">
+                                Command="{Binding DataContext.Workspace.CloseSessionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="{DynamicResource Shortcut.CloseSelectedSession}"
+                                AutomationProperties.Name="{DynamicResource Shortcut.CloseSelectedSession}">
                             <ui:SymbolIcon FontSize="16" Symbol="Dismiss24" />
                         </Button>
                         <StackPanel Grid.Row="1" HorizontalAlignment="Center">

@@ -950,7 +950,7 @@
 
                     </Grid>
 
-                    <Grid x:Name="CoverPageGrid"
+                        <Grid x:Name="CoverPageGrid"
                           ClipToBounds="True"
                           IsHitTestVisible="False"
                           Panel.ZIndex="20">
@@ -958,13 +958,9 @@
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding Workspace.HasSessions}" Value="False" />
-                                            <Condition Binding="{Binding ShowCoverPage}" Value="True" />
-                                        </MultiDataTrigger.Conditions>
+                                    <DataTrigger Binding="{Binding Workspace.HasSessions}" Value="False">
                                         <Setter Property="Visibility" Value="Visible" />
-                                    </MultiDataTrigger>
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Grid.Style>

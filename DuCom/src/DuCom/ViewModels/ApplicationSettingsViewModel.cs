@@ -76,7 +76,6 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool ShowHiddenPorts { get; set; }
     [ObservableProperty] public partial bool ShowSerialPorts { get; set; } = true;
     [ObservableProperty] public partial bool ShowVirtualPorts { get; set; } = true;
-    [ObservableProperty] public partial bool ShowCoverPage { get; set; } = true;
     [ObservableProperty] public partial bool CoverPageAnimationEnabled { get; set; } = true;
     [ObservableProperty] public partial PortSortMode PortSortMode { get; set; } = PortSortMode.NameAscending;
     [ObservableProperty] public partial bool WordWrap { get; set; }
@@ -158,7 +157,6 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         ShowHiddenPorts = false;
         ShowSerialPorts = true;
         ShowVirtualPorts = true;
-        ShowCoverPage = true;
         CoverPageAnimationEnabled = true;
         PortSortMode = PortSortMode.NameAscending;
         WordWrap = false;
@@ -214,7 +212,6 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     partial void OnShowControlCharactersChanged(bool value) => RaiseSettingChanged(nameof(ShowControlCharacters), value);
     partial void OnShowSpacesChanged(bool value) => RaiseSettingChanged(nameof(ShowSpaces), value);
     partial void OnShowTabsChanged(bool value) => RaiseSettingChanged(nameof(ShowTabs), value);
-    partial void OnShowCoverPageChanged(bool value) => RaiseSettingChanged(nameof(ShowCoverPage), value);
     partial void OnCoverPageAnimationEnabledChanged(bool value) => RaiseSettingChanged(nameof(CoverPageAnimationEnabled), value);
     partial void OnLogFontSizeChanged(double value) => RaiseSettingChanged(nameof(LogFontSize), value);
     partial void OnLogFontFamilyChanged(string value) => RaiseSettingChanged(nameof(LogFontFamily), value);
