@@ -1,11 +1,13 @@
 using System.Buffers;
-using System.Globalization;
 using System.Text;
 
 namespace DuCom.Core.Parsing;
 
 public sealed class StatefulReceiveFormatter
 {
+    private const int HexBytesPerLine = 16;
+    private const string HexDigits = "0123456789ABCDEF";
+    internal const int MaximumDisplayLineCharacters = 4_096;
     private readonly Encoding _encoding;
     private readonly Decoder _decoder;
     private readonly ReceiveDisplayMode _mode;
@@ -20,10 +22,26 @@ public sealed class StatefulReceiveFormatter
     private DateTimeOffset? _pendingInputReceivedAtUtc;
     private DateTimeOffset? _lastInputReceivedAtUtc;
     private bool _pendingCr;
-    private bool _hexHasValues;
+    private int _hexValuesInLine;
+    private int _lineCharacters;
     private bool _lineBreakRequested;
+    private bool _atDisplayLineEnd;
+
+    internal bool HasOpenLine => _lineReceivedAtUtc.HasValue;
 
     public void RequestLineBreak() => _lineBreakRequested = true;
+
+    internal bool TryFinishHexLine(out FormattedLine line)
+    {
+        if (_hexValuesInLine > 0)
+        {
+            line = CompleteLine();
+            return true;
+        }
+
+        line = default;
+        return false;
+    }
 
     public StatefulReceiveFormatter(
         Encoding encoding,
@@ -82,25 +100,17 @@ public sealed class StatefulReceiveFormatter
 
         if (_mode == ReceiveDisplayMode.Hex)
         {
-            List<FormattedLine> lines = [];
-            if (_lineReceivedAtUtc.HasValue && (_lineBreakRequested ||
-                _unterminatedLineIdleTimeout is { } timeout && previousInputReceivedAtUtc is { } previous && receivedAtUtc - previous >= timeout))
-                lines.Add(CompleteLine());
-            _lineBreakRequested = false;
-            lines.AddRange(AppendHex(bytes, receivedAtUtc));
-            return lines;
+            return AppendHex(bytes, receivedAtUtc, previousInputReceivedAtUtc);
         }
 
-        return _mode == ReceiveDisplayMode.Hex
-            ? AppendHex(bytes, receivedAtUtc)
-            : AppendStr(bytes, receivedAtUtc, previousInputReceivedAtUtc);
+        return AppendStr(bytes, receivedAtUtc, previousInputReceivedAtUtc);
     }
 
     public IReadOnlyList<FormattedLine> Flush()
     {
         if (_mode == ReceiveDisplayMode.Hex)
         {
-            return FlushCurrentLine();
+            return TryFinishHexLine(out FormattedLine line) ? [line] : [];
         }
 
         List<FormattedLine> lines = [];
@@ -144,21 +154,39 @@ public sealed class StatefulReceiveFormatter
 
     private List<FormattedLine> AppendHex(
         ReadOnlySpan<byte> bytes,
-        DateTimeOffset receivedAtUtc)
+        DateTimeOffset receivedAtUtc,
+        DateTimeOffset? previousInputReceivedAtUtc)
     {
-        EnsureLineStarted(receivedAtUtc);
+        List<FormattedLine> lines = [];
+        if (_hexValuesInLine > 0 && (_lineBreakRequested ||
+            _unterminatedLineIdleTimeout is { } timeout && previousInputReceivedAtUtc is { } previous && receivedAtUtc - previous >= timeout))
+        {
+            lines.Add(CompleteLine());
+        }
+        _lineBreakRequested = false;
+
         foreach (byte value in bytes)
         {
-            if (_hexHasValues)
+            if (_hexValuesInLine == 0)
             {
+                EnsureLineStarted(receivedAtUtc);
+            }
+            else
+            {
+                if (_line.Length > 0 && _line.Length + 3 > _maximumLineCharacters)
+                {
+                    lines.Add(SoftWrapLine());
+                }
                 _line.Append(' ');
             }
 
-            _line.Append(value.ToString("X2", CultureInfo.InvariantCulture));
-            _hexHasValues = true;
+            _line.Append(HexDigits[value >> 4]).Append(HexDigits[value & 0x0F]);
+            if (++_hexValuesInLine == HexBytesPerLine)
+            {
+                lines.Add(CompleteLine());
+            }
         }
 
-        List<FormattedLine> lines = EmitSoftSegments();
         if (_line.Length > 0)
         {
             lines.Add(SoftWrapLine());
@@ -249,28 +277,33 @@ public sealed class StatefulReceiveFormatter
             else
             {
                 EnsureLineStarted(receivedAtUtc);
-                _line.Append(character == '\0' && _escapeNullBytes ? "\\0" : character);
-                if (_line.Length >= _maximumLineCharacters && !char.IsHighSurrogate(character))
+                _atDisplayLineEnd = false;
+                if (character == '\0' && _escapeNullBytes)
                 {
-                    // A hard boundary prevents malformed, newline-free input from remaining
-                    // one logical line across the line store, logger, ANSI and highlight paths.
-                    lines.Add(CompleteLine());
+                    _line.Append("\\0");
+                    _lineCharacters += 2;
+                }
+                else
+                {
+                    _line.Append(character);
+                    _lineCharacters++;
+                }
+
+                if (!char.IsHighSurrogate(character))
+                {
+                    if (_lineCharacters >= MaximumDisplayLineCharacters)
+                    {
+                        lines.Add(SoftWrapLine() with { EndsDisplayLine = true });
+                        _lineCharacters = 0;
+                        _atDisplayLineEnd = true;
+                    }
+                    else if (_line.Length >= _maximumLineCharacters)
+                    {
+                        lines.Add(SoftWrapLine());
+                    }
                 }
             }
         }
-    }
-
-    private IReadOnlyList<FormattedLine> FlushCurrentLine()
-    {
-        if (!_lineReceivedAtUtc.HasValue || _line.Length == 0)
-        {
-            ResetLine();
-            return [];
-        }
-
-        FormattedLine line = CurrentLine(isTerminated: false);
-        ResetLine();
-        return [line];
     }
 
     private void EnsureLineStarted(DateTimeOffset receivedAtUtc)
@@ -283,15 +316,14 @@ public sealed class StatefulReceiveFormatter
         _lineReceivedAtUtc = receivedAtUtc;
         if (_timestampEnabled)
         {
-            _line.Append('[')
-                .Append(receivedAtUtc.ToLocalTime().ToString(_timestampFormat, CultureInfo.InvariantCulture))
-                .Append("] ");
+            _line.Append(DisplayTimestamp.Format(receivedAtUtc, _timestampFormat));
+            _lineCharacters = _line.Length;
         }
     }
 
     private FormattedLine CompleteLine()
     {
-        FormattedLine line = CurrentLine(isTerminated: true);
+        FormattedLine line = CurrentLine(isTerminated: true) with { CompletesDisplayLine = _atDisplayLineEnd };
         ResetLine();
         return line;
     }
@@ -303,19 +335,6 @@ public sealed class StatefulReceiveFormatter
         return line;
     }
 
-    private List<FormattedLine> EmitSoftSegments()
-    {
-        List<FormattedLine> lines = [];
-        while (_line.Length >= _maximumLineCharacters)
-        {
-            string segment = _line.ToString(0, _maximumLineCharacters);
-            _line.Remove(0, _maximumLineCharacters);
-            lines.Add(new FormattedLine(segment, false, _lineReceivedAtUtc!.Value, IsSoftWrapped: true));
-        }
-
-        return lines;
-    }
-
     private FormattedLine CurrentLine(bool isTerminated) =>
         new(_line.ToString(), isTerminated, _lineReceivedAtUtc!.Value);
 
@@ -323,8 +342,8 @@ public sealed class StatefulReceiveFormatter
     {
         _line.Clear();
         _lineReceivedAtUtc = null;
-        _hexHasValues = false;
+        _lineCharacters = 0;
+        _hexValuesInLine = 0;
+        _atDisplayLineEnd = false;
     }
-
-    private int TimestampLength => _timestampEnabled ? 15 : 0;
 }

@@ -159,6 +159,7 @@ public sealed class SessionTapHub
                         runtime.ProfileVersion = profile.Version;
                         runtime.HasEmittedContent = false;
                         runtime.AwaitsSeparator = false;
+                        runtime.StrLineInterrupted = false;
                     }
 
                     if (runtime.ReplyBoundarySequence != profile.ReplyBoundarySequence)
@@ -176,6 +177,19 @@ public sealed class SessionTapHub
                     System.Text.StringBuilder builder = new();
                     foreach (FormattedLine line in lines)
                     {
+                        if (line.CompletesDisplayLine)
+                        {
+                            runtime.StrLineInterrupted = false;
+                            continue;
+                        }
+
+                        if (runtime.StrLineInterrupted && line.IsTerminated && line.Text.Length == 0)
+                        {
+                            runtime.StrLineInterrupted = false;
+                            continue;
+                        }
+                        runtime.StrLineInterrupted = false;
+
                         if (runtime.AwaitsSeparator && runtime.HasEmittedContent)
                         {
                             builder.Append("\r\n");
@@ -183,10 +197,13 @@ public sealed class SessionTapHub
 
                         builder.Append(line.Text);
                         runtime.HasEmittedContent = true;
-                        runtime.AwaitsSeparator = !line.IsSoftWrapped;
+                        runtime.AwaitsSeparator = !line.IsSoftWrapped || line.EndsDisplayLine;
                     }
 
-                    publications.Add(new TapPublication(runtime, builder.ToString(), lines[0].ReceivedAtUtc));
+                    if (builder.Length > 0)
+                    {
+                        publications.Add(new TapPublication(runtime, builder.ToString(), lines[0].ReceivedAtUtc));
+                    }
                 }
                 catch (Exception)
                 {
@@ -226,8 +243,10 @@ public sealed class SessionTapHub
         }
     }
 
-    /// <summary>Called by <see cref="SerialSession.SendAsync"/> after a transmitted record is stored.</summary>
-    public void PublishTransmit(string text)
+    /// <summary>Mirrors a transmitted record to every registered display tap.</summary>
+    public void PublishTransmit(string text) => PublishTransmit(text, DateTimeOffset.UtcNow);
+
+    internal void PublishTransmit(string text, DateTimeOffset sentAtUtc)
     {
         ArgumentNullException.ThrowIfNull(text);
         List<TapPublication> publications;
@@ -239,10 +258,21 @@ public sealed class SessionTapHub
             }
             publications = new List<TapPublication>(_runtimesByTapId.Count);
 
-            string payload = text + "\r\n";
             foreach (TapRuntime runtime in _runtimesByTapId.Values)
             {
-                publications.Add(new TapPublication(runtime, payload, DateTimeOffset.UtcNow));
+                string separator = runtime.HasEmittedContent ? "\r\n" : string.Empty;
+                if (runtime.FormatterMode == ReceiveDisplayMode.Hex)
+                {
+                    runtime.Formatter?.TryFinishHexLine(out _);
+                }
+                else if (runtime.Formatter?.HasOpenLine is true)
+                {
+                    runtime.StrLineInterrupted = true;
+                }
+                runtime.HasEmittedContent = false;
+                runtime.AwaitsSeparator = false;
+                string payload = separator + text + "\r\n";
+                publications.Add(new TapPublication(runtime, payload, sentAtUtc));
             }
         }
 
@@ -297,6 +327,8 @@ public sealed class SessionTapHub
 
         public StatefulReceiveFormatter? Formatter { get; set; }
         public long ReplyBoundarySequence { get; set; }
+
+        public bool StrLineInterrupted { get; set; }
         public long ProfileVersion { get; set; }
 
         public ReceiveDisplayMode FormatterMode { get; set; }

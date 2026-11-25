@@ -13,7 +13,7 @@ public sealed class BudgetedLineStore
     private int _firstLogicalLineIndex;
     private long _evictedLineCount;
     private long _nextLogicalId = 1;
-    private int _textBytes;
+    private long _textBytes;
 
     public BudgetedLineStore(int maxTextBytes, int maxSegmentCharacters)
     {
@@ -31,18 +31,29 @@ public sealed class BudgetedLineStore
 
         lock (_gate)
         {
-            long logicalId = _nextLogicalId++;
-            LogicalLine logicalLine = CreateLogicalLine(logicalId, direction, timestamp, text, isTerminated);
-            _logicalLines.Add(logicalLine);
-            _textBytes += logicalLine.TextBytes;
+            return AppendLocked(direction, timestamp, text, isTerminated);
+        }
+    }
 
-            while (_textBytes > _effectiveMaxTextBytes)
+    internal long AppendReceiveSegment(long? continuationId, DateTimeOffset timestamp, string text, bool isTerminated)
+    {
+        lock (_gate)
+        {
+            // Only extend the live tail: a newer TX line may already be the reader's cursor.
+            // Also start a fresh display group before a continuation can evict its own parent.
+            if (LiveLineCount > 0 && _logicalLines[^1].LogicalId == continuationId)
             {
-                EvictOldest();
+                LogicalLine tail = _logicalLines[^1];
+                LogicalLine continuation = CreateLogicalLine(tail.LogicalId, LineDirection.Rx,
+                    tail.Segments[0].TimestampUtc, text, isTerminated);
+                if ((long)tail.TextBytes + continuation.TextBytes <= _effectiveMaxTextBytes)
+                {
+                    AppendContinuationLocked(tail, continuation);
+                    return tail.LogicalId;
+                }
             }
-            CompactIfNeeded();
 
-            return logicalId;
+            return AppendLocked(LineDirection.Rx, timestamp, text, isTerminated);
         }
     }
 
@@ -58,22 +69,7 @@ public sealed class BudgetedLineStore
             }
 
             LogicalLine continuation = CreateLogicalLine(logicalId, existing.Segments[0].Direction, existing.Segments[0].TimestampUtc, text, isTerminated);
-            int firstSegmentIndex = existing.Segments.Count;
-            for (int index = 0; index < continuation.Segments.Count; index++)
-            {
-                existing.Segments.Add(continuation.Segments[index] with
-                {
-                    SegmentIndex = firstSegmentIndex + index,
-                });
-            }
-
-            existing.TextBytes += continuation.TextBytes;
-            _textBytes += continuation.TextBytes;
-            while (_textBytes > _effectiveMaxTextBytes && LiveLineCount > 0)
-            {
-                EvictOldest();
-            }
-            CompactIfNeeded();
+            AppendContinuationLocked(existing, continuation);
         }
     }
 
@@ -292,6 +288,40 @@ public sealed class BudgetedLineStore
         _evictedLineCount,
         Array.AsReadOnly(lines.ToArray()));
 
+    private long AppendLocked(LineDirection direction, DateTimeOffset timestamp, string text, bool isTerminated)
+    {
+        long logicalId = _nextLogicalId++;
+        LogicalLine logicalLine = CreateLogicalLine(logicalId, direction, timestamp, text, isTerminated);
+        _logicalLines.Add(logicalLine);
+        AddToBudgetLocked(logicalLine.TextBytes);
+        return logicalId;
+    }
+
+    private void AppendContinuationLocked(LogicalLine existing, LogicalLine continuation)
+    {
+        int firstSegmentIndex = existing.Segments.Count;
+        for (int index = 0; index < continuation.Segments.Count; index++)
+        {
+            existing.Segments.Add(continuation.Segments[index] with
+            {
+                SegmentIndex = firstSegmentIndex + index,
+            });
+        }
+
+        existing.TextBytes += continuation.TextBytes;
+        AddToBudgetLocked(continuation.TextBytes);
+    }
+
+    private void AddToBudgetLocked(int textBytes)
+    {
+        _textBytes += textBytes;
+        while (_textBytes > _effectiveMaxTextBytes && LiveLineCount > 0)
+        {
+            EvictOldest();
+        }
+        CompactIfNeeded();
+    }
+
     private LogicalLine CreateLogicalLine(
         long logicalId,
         LineDirection direction,
@@ -308,7 +338,8 @@ public sealed class BudgetedLineStore
             int offset = segmentIndex * _maxSegmentCharacters;
             int length = Math.Min(_maxSegmentCharacters, text.Length - offset);
             string segmentText = text.Substring(offset, length);
-            textBytes += Encoding.UTF8.GetByteCount(segmentText);
+            // Empty receive lines still occupy a slot and must participate in eviction.
+            textBytes += Math.Max(1, Encoding.UTF8.GetByteCount(segmentText));
             segments.Add(new StoredLine(
                 logicalId,
                 segmentIndex,

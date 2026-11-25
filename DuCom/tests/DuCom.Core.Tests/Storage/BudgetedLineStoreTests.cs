@@ -128,6 +128,50 @@ public sealed class BudgetedLineStoreTests
     }
 
     [Fact]
+    public void EmptyLinesConsumeBudget()
+    {
+        BudgetedLineStore store = new(maxTextBytes: 12, maxSegmentCharacters: 10);
+        for (int index = 0; index < 1_000; index++)
+        {
+            store.Append(LineDirection.Rx, DateTimeOffset.UtcNow, string.Empty, true);
+        }
+
+        LineStoreSnapshot snapshot = store.Snapshot();
+        Assert.Equal(12, snapshot.Lines.Count);
+        Assert.Equal(988, snapshot.EvictedLineCount);
+    }
+
+    [Fact]
+    public void ReceiveContinuationStartsANewLineBeforeEvictingItsOwnParent()
+    {
+        BudgetedLineStore store = new(maxTextBytes: 7, maxSegmentCharacters: 10);
+        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
+        long first = store.AppendReceiveSegment(null, timestamp, "abcd", false);
+        long next = store.AppendReceiveSegment(first, timestamp, "efgh", false);
+
+        Assert.True(next > first);
+        Assert.Equal("efgh", Assert.Single(store.SnapshotAfter(new LineCursor(first, 0), 10).Lines).Text);
+        Assert.Equal(1, store.Snapshot().EvictedLineCount);
+    }
+
+    [Fact]
+    public void ReceiveContinuationResumesAfterMemoryPressureEvictsParent()
+    {
+        BudgetedLineStore store = new(maxTextBytes: 20, maxSegmentCharacters: 10);
+        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
+        long first = store.AppendReceiveSegment(null, timestamp, "abcdef", false);
+        store.SetMemoryPressure(true, pressureBudgetBytes: 4);
+        Assert.Empty(store.Snapshot().Lines);
+
+        long next = store.AppendReceiveSegment(first, timestamp, "ghij", true);
+        StoredLine line = Assert.Single(store.SnapshotAfter(new LineCursor(first, 0), 10).Lines);
+
+        Assert.True(next > first);
+        Assert.Equal("ghij", line.Text);
+        Assert.True(line.IsTerminated);
+    }
+
+    [Fact]
     public void SnapshotReturnsAnImmutableIndependentCopy()
     {
         BudgetedLineStore store = new(maxTextBytes: 100, maxSegmentCharacters: 10);

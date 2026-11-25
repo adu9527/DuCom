@@ -16,7 +16,7 @@ Append, clear, and snapshot operations are lock-protected, so appenders and snap
 
 ## Invariants
 
-- Memory stays within the configured budget and documented tolerance.
+- The display budget measures UTF-8 text, not managed heap usage. Empty segments consume at least one budget byte.
 - Long physical lines are segmented while logical identity is preserved.
 - UTF-8 text bytes are counted per stored segment; eviction always removes the oldest complete logical line.
 - Logical IDs increase for the lifetime of the store and are not reused after eviction or clear.
@@ -28,7 +28,7 @@ Cover budget enforcement, stable IDs after eviction, cross-block long lines, con
 
 ## M1 Contracts
 
-- Soft-wrapped physical segments retain one logical ID.
+- RX continuations extend the current group only while it is still the live tail and fits within the effective budget. A clear, eviction, intervening TX, or presentation wrap starts a new group without changing the on-disk log.
 - Cursor-based `SnapshotAfter` returns only bounded new ranges for frame-pull UI consumption.
 - Eviction removes complete logical lines and IDs are never reused.
 - The current string-backed layout is intentionally measurable and replaceable; a shared-buffer layout requires benchmark evidence before changing the public snapshot contract.

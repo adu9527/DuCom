@@ -56,6 +56,47 @@ public sealed class SessionTapHubTests
     }
 
     [Fact]
+    public void HexTapStartsANewRowAfterTransmit()
+    {
+        SessionTapHub hub = new();
+        List<string> published = [];
+        hub.Register(new SessionDisplayTap
+        {
+            Id = "float",
+            FormatSelector = () => SessionTapDisplayFormat.Hex,
+            Publish = published.Add,
+        });
+        ReceiveFormattingProfile profile = CreateProfile(ReceiveDisplayMode.Hex) with { TimestampEnabled = false };
+
+        hub.PublishReceive([0xAB, 0xCD], FirstReceivedAt, profile);
+        hub.PublishTransmit("TX > ping");
+        hub.PublishReceive([0xEF], SecondReceivedAt, profile);
+
+        Assert.Equal("AB CD\r\nTX > ping\r\nEF", string.Concat(published));
+    }
+
+    [Fact]
+    public void StrTapWrapsLongDisplayRowsWithoutDuplicatingARealNewlineAtTheBoundary()
+    {
+        SessionTapHub hub = new();
+        List<string> published = [];
+        hub.Register(new SessionDisplayTap
+        {
+            Id = "float",
+            FormatSelector = () => SessionTapDisplayFormat.Str,
+            Publish = published.Add,
+        });
+        ReceiveFormattingProfile profile = CreateProfile(ReceiveDisplayMode.Str) with { TimestampEnabled = false };
+        string first = new('a', 4_096);
+        string second = new('b', 4_096);
+
+        hub.PublishReceive(Encoding.UTF8.GetBytes(first + second), FirstReceivedAt, profile);
+        hub.PublishReceive("\nnext"u8, SecondReceivedAt, profile);
+
+        Assert.Equal(first + "\r\n" + second + "\r\nnext", string.Concat(published));
+    }
+
+    [Fact]
     public void TimestampAwareTapReceivesOriginalBlockTimestamp()
     {
         SessionTapHub hub = new();

@@ -177,7 +177,7 @@ public sealed class StatefulReceiveFormatterTests
         Assert.Equal(
             [new FormattedLine(" 00 FF", false, FirstReceivedAt, IsSoftWrapped: true)],
             formatter.Append([0x00, 0xff], SecondReceivedAt));
-        Assert.Empty(formatter.Flush());
+        Assert.Equal([new FormattedLine(string.Empty, true, FirstReceivedAt)], formatter.Flush());
     }
 
     [Fact]
@@ -213,14 +213,14 @@ public sealed class StatefulReceiveFormatterTests
     }
 
     [Fact]
-    public void LongUnterminatedInputIsHardWrappedAtTheConfiguredLimit()
+    public void StrSegmentsAtTheConfiguredLimitWithoutTerminatingDeviceLine()
     {
         StatefulReceiveFormatter formatter = new(Encoding.UTF8, ReceiveDisplayMode.Str, false, maximumLineCharacters: 4);
 
         Assert.Equal(
             [
-                new FormattedLine("abcd", true, FirstReceivedAt),
-                new FormattedLine("efgh", true, FirstReceivedAt),
+                new FormattedLine("abcd", false, FirstReceivedAt, IsSoftWrapped: true),
+                new FormattedLine("efgh", false, FirstReceivedAt, IsSoftWrapped: true),
                 new FormattedLine("ij", false, FirstReceivedAt, IsSoftWrapped: true),
             ],
             formatter.Append("abcdefghij"u8, FirstReceivedAt));
@@ -278,13 +278,46 @@ public sealed class StatefulReceiveFormatterTests
     }
 
     [Fact]
-    public void FlushOutputsUnterminatedHexLine()
+    public void FlushTerminatesPartialHexRowWithoutRepeatingBytes()
     {
         StatefulReceiveFormatter formatter = new(Encoding.UTF8, ReceiveDisplayMode.Hex, timestampEnabled: false);
         formatter.Append([0x0a, 0xbc], FirstReceivedAt);
 
+        Assert.Equal([new FormattedLine(string.Empty, true, FirstReceivedAt)], formatter.Flush());
         Assert.Empty(formatter.Flush());
-        Assert.Empty(formatter.Flush());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(16)]
+    [InlineData(34)]
+    public void HexBreaksAtSixteenBytesRegardlessOfReceiveBlocks(int readSize)
+    {
+        StatefulReceiveFormatter formatter = new(Encoding.UTF8, ReceiveDisplayMode.Hex, false, maximumLineCharacters: 8);
+        byte[] payload = [.. Enumerable.Range(0, 34).Select(value => (byte)value)];
+        var lines = payload.Chunk(readSize).SelectMany(block => formatter.Append(block, FirstReceivedAt)).ToList();
+        lines.AddRange(formatter.Flush());
+
+        Assert.Equal(
+            "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\r\n" +
+            "10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\r\n" +
+            "20 21\r\n",
+            string.Concat(lines.Select(line => line.Text + (line.IsTerminated ? "\r\n" : string.Empty))));
+        Assert.All(lines, line => Assert.True(line.Text.Length <= 8));
+    }
+
+    [Fact]
+    public void HexTimestampStartsEachRowAtItsFirstByte()
+    {
+        StatefulReceiveFormatter formatter = new(Encoding.UTF8, ReceiveDisplayMode.Hex, true);
+        FormattedLine first = Assert.Single(formatter.Append(new byte[15], FirstReceivedAt));
+        IReadOnlyList<FormattedLine> rest = formatter.Append([0xFE, 0xFF], SecondReceivedAt);
+
+        Assert.StartsWith($"[{FirstReceivedAt.ToLocalTime():HH:mm:ss.fff}] 00", first.Text, StringComparison.Ordinal);
+        Assert.Equal(new FormattedLine(" FE", true, FirstReceivedAt), rest[0]);
+        Assert.Equal($"[{SecondReceivedAt.ToLocalTime():HH:mm:ss.fff}] FF", rest[1].Text);
+        Assert.Equal(SecondReceivedAt, rest[1].ReceivedAtUtc);
     }
 
     private static StatefulReceiveFormatter CreateStrFormatter() =>

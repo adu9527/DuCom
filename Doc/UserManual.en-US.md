@@ -70,13 +70,13 @@ With auto-reconnect enabled, DuCom tries to reopen the same port after an unexpe
 
 ### 6.1 STR and HEX
 
-STR mode decodes text with the selected encoding: UTF-8, ASCII, GB2312, GBK, and others. HEX mode shows raw bytes, which suits binary protocols.
+STR mode decodes text with the selected encoding: UTF-8, ASCII, GB2312, GBK, and others. HEX mode suits binary protocols and shows up to 16 received bytes per row in both the display and the saved log, independent of serial read boundaries.
 
 STR mode renders common ANSI/VT sequences, including color, bold, underline, reverse video, 256-color, and RGB.
 
 ### 6.2 Timestamps and display options
 
-Timestamp format is configurable; `[HH:mm:ss.fff]` is typical. You can also enable line numbers, word wrap, current-line highlight, and visible markers for CR/LF, spaces, and tabs.
+When timestamps are enabled, both received and sent records show the time in the display and in automatically saved logs. The format is configurable; `[HH:mm:ss.fff]` is typical. You can also enable line numbers, word wrap, current-line highlight, and visible markers for CR/LF, spaces, and tabs.
 
 Change font size under View → Font size. Change the log font under Settings → Appearance.
 
@@ -90,7 +90,7 @@ With auto-save on, received data is written to disk asynchronously. You can set:
 - File name pattern, with `{Port}`, `{yyyy}`, `{MM}`, `{dd}`, `{HH}`, `{mm}`, `{ss}`, `{fff}`
 - Whether to rotate by size, and the size limit per file
 
-A live preview shows the resulting file name. Rotation is size-based only; it does not roll over on a timer.
+A live preview shows the resulting file name. Rotation is size-based only; it does not roll over on a timer. Long STR lines may wrap in the display, but display wrapping does not insert newlines into the saved log.
 
 ### 6.4 Display budget
 

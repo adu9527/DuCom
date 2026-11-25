@@ -27,8 +27,9 @@ Parsers execute on per-port processing contexts. Pure operations are reentrant; 
 
 - Malformed input follows defined replacement or recovery behavior without exception-driven control flow.
 - Parsing never performs I/O or UI dispatch.
-- STR framing recognizes CRLF, CR, and LF without treating receive-block boundaries as newlines.
-- Timestamps are attached once at the real logical-line start, and HEX blocks remain one space-delimited line until flushed.
+- STR framing recognizes CRLF, CR, and LF. Segment and display-wrap boundaries do not add newlines or timestamp prefixes to the log.
+- HEX rows contain up to 16 space-delimited bytes regardless of receive-block boundaries. A configured reply/idle boundary, a TX record, or formatter flush can end a partial row.
+- Timestamps are attached once at the start of each STR record or HEX row.
 - Highlight/filter rules are pure data: matching and validation run without UI or serial-port dependencies.
 - Filter evaluation affects display only; it never changes log records or receive-block ownership.
 

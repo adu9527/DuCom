@@ -212,23 +212,22 @@ public sealed partial class SerialSession : IAsyncDisposable
 
             if (_settings.ReplyOnNewLine && payload.Length > 0) _runtime.Pipeline.BeginReplyLine();
             await _transport.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-            _rawTaps.PublishTransmit(payload, DateTimeOffset.UtcNow);
+            DateTimeOffset sentAtUtc = DateTimeOffset.UtcNow;
+            _rawTaps.PublishTransmit(payload, sentAtUtc);
 
             _displayTaps.NotifySent(mode);
             string displayText = mode == SendMode.Str ? text : FormatHex(payload);
             string recordText = _sendPrefixEnabled ? _sendPrefix + displayText : displayText;
-            if (!await _runtime.LogWriter.WriteAsync(
-                    new FormattedLogRecord(recordText + "\r\n"),
-                    CancellationToken.None).ConfigureAwait(false))
+            if (_timestampEnabled)
+            {
+                recordText = DisplayTimestamp.Format(sentAtUtc, _timestampFormat) + recordText;
+            }
+            if (!await _runtime.Sink.RecordTransmitAsync(recordText, sentAtUtc).ConfigureAwait(false))
             {
                 IOException exception = new("Session log writer rejected a transmitted record.", _runtime.LogWriter.Fault);
                 SetFault("SessionLogWriter", exception);
                 throw exception;
             }
-
-            _lineStore.Append(LineDirection.Tx, DateTimeOffset.UtcNow, recordText, isTerminated: true);
-            _displayTaps.PublishTransmit(recordText);
-            _metrics.AddLineRecords(1);
         }
         finally
         {

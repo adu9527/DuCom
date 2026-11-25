@@ -75,4 +75,11 @@ public readonly record struct FormattedLine(
     string Text,
     bool IsTerminated,
     DateTimeOffset ReceivedAtUtc,
-    bool IsSoftWrapped = false);
+    bool IsSoftWrapped = false)
+{
+    // Presentation boundary only. Never insert a newline or timestamp into the log for it.
+    internal bool EndsDisplayLine { get; init; }
+
+    // A real newline immediately following a presentation boundary adds no display row.
+    internal bool CompletesDisplayLine { get; init; }
+}

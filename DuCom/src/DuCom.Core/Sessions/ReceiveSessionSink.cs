@@ -20,6 +20,8 @@ public sealed class ReceiveSessionSink(
     private ReceiveFormattingProfile? _activeProfile;
     private FormattedLine? _pendingLine;
     private long? _softWrappedLogicalId;
+    private bool _logHasOpenLine;
+    private bool _logStrLineWasInterrupted;
 
     public FormattedLine? PendingLine
     {
@@ -59,7 +61,46 @@ public sealed class ReceiveSessionSink(
             if (_formatter is not null)
             {
                 await CommitAsync(_formatter.Flush(), commitUnterminated: true, cancellationToken).ConfigureAwait(false);
+                _softWrappedLogicalId = null;
             }
+        }
+        finally
+        {
+            _formatterLock.Release();
+        }
+    }
+
+    internal async Task<bool> RecordTransmitAsync(string text, DateTimeOffset sentAtUtc)
+    {
+        // Serialize the TX record with RX formatting, without flushing the STR decoder.
+        await _formatterLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            string separator = _logHasOpenLine ? "\r\n" : string.Empty;
+            if (!await logWriter.WriteAsync(new FormattedLogRecord(separator + text + "\r\n")).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            if (_formatter?.TryFinishHexLine(out _) is true)
+            {
+                if (_softWrappedLogicalId is { } id)
+                {
+                    lineStore.CompleteContinuation(id);
+                }
+                _softWrappedLogicalId = null;
+            }
+            else if (_activeProfile?.DisplayMode == ReceiveDisplayMode.Str && _softWrappedLogicalId is { } strId)
+            {
+                lineStore.CompleteContinuation(strId);
+            }
+
+            _logStrLineWasInterrupted |= _logHasOpenLine && _activeProfile?.DisplayMode == ReceiveDisplayMode.Str;
+            _logHasOpenLine = false;
+            lineStore.Append(LineDirection.Tx, sentAtUtc, text, isTerminated: true);
+            displayTaps?.PublishTransmit(text, sentAtUtc);
+            metrics.AddLineRecords(1);
+            return true;
         }
         finally
         {
@@ -79,6 +120,8 @@ public sealed class ReceiveSessionSink(
         if (_formatter is not null)
         {
             await CommitAsync(_formatter.Flush(), commitUnterminated: true, cancellationToken).ConfigureAwait(false);
+            _softWrappedLogicalId = null;
+            _logStrLineWasInterrupted = false;
         }
 
         _formatter = profile.CreateFormatter();
@@ -101,22 +144,34 @@ public sealed class ReceiveSessionSink(
         {
             if (line.IsTerminated || line.IsSoftWrapped || commitUnterminated)
             {
-                if (_softWrappedLogicalId.HasValue && line.IsTerminated && line.Text.Length == 0)
+                if (!line.CompletesDisplayLine)
                 {
-                    lineStore.CompleteContinuation(_softWrappedLogicalId.Value);
-                }
-                else if (_softWrappedLogicalId.HasValue)
-                {
-                    lineStore.AppendContinuation(_softWrappedLogicalId.Value, line.Text, line.IsTerminated);
-                }
-                else
-                {
-                    _softWrappedLogicalId = lineStore.Append(LineDirection.Rx, line.ReceivedAtUtc, line.Text, line.IsTerminated);
+                    if (_softWrappedLogicalId is { } id && line.IsTerminated && line.Text.Length == 0)
+                    {
+                        lineStore.CompleteContinuation(id);
+                    }
+                    else
+                    {
+                        _softWrappedLogicalId = lineStore.AppendReceiveSegment(
+                            _softWrappedLogicalId, line.ReceivedAtUtc, line.Text, line.IsTerminated);
+                    }
                 }
 
                 metrics.AddLineRecords(1);
                 string sanitizedText = _logSanitizer.Sanitize(line.Text);
-                string logText = line.IsTerminated ? sanitizedText + "\r\n" : sanitizedText;
+                // The separator before TX already ended this RX row. If only its CR/LF
+                // arrives afterward, don't turn it into a blank row below the TX record.
+                string logText = line.IsTerminated && !(_logStrLineWasInterrupted && sanitizedText.Length == 0)
+                    ? sanitizedText + "\r\n"
+                    : sanitizedText;
+                if (line.IsTerminated || sanitizedText.Length > 0)
+                {
+                    _logStrLineWasInterrupted = false;
+                }
+                if (logText.Length > 0)
+                {
+                    _logHasOpenLine = !line.IsTerminated;
+                }
                 (logRecords ??= new List<FormattedLogRecord>(lines.Count)).Add(new FormattedLogRecord(logText));
 
                 lock (_gate)
@@ -124,7 +179,7 @@ public sealed class ReceiveSessionSink(
                     _pendingLine = null;
                 }
 
-                if (line.IsTerminated || commitUnterminated && !line.IsSoftWrapped)
+                if (line.IsTerminated || line.EndsDisplayLine || commitUnterminated && !line.IsSoftWrapped)
                 {
                     _softWrappedLogicalId = null;
                 }
