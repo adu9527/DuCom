@@ -278,6 +278,7 @@ public sealed class SerialParametersEditorViewModelTests
         public bool LoggingEnabled { get; set; } = true;
         public bool FollowEnd { get; set; } = true;
         public bool FilterEnabled { get; set; } = true;
+        public bool IsBottomSendVisible { get; set; } = true;
         public Exception? ApplyException { get; set; }
         public int ApplyCount { get; private set; }
         public TaskCompletionSource? ApplyBlocker { get; set; }

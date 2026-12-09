@@ -24,6 +24,7 @@ public partial class MainViewModel : ApplicationSettingsViewModel, IAsyncDisposa
     private const string EnglishUserManualUrl = "https://github.com/adu9527/DuCom/blob/main/Doc/UserManual.en-US.md";
     private readonly IPortDiscovery _portDiscovery;
     private readonly PortRefreshCoordinator _portRefreshCoordinator;
+    private readonly PortListCache _portListCache = new();
     private static readonly TimeSpan SlowOperationThreshold = TimeSpan.FromMilliseconds(50);
     private readonly HashSet<string> _hiddenPorts = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _settingsSaveTimer;
@@ -82,7 +83,9 @@ public partial class MainViewModel : ApplicationSettingsViewModel, IAsyncDisposa
             () => ReceiveMode = ReceiveMode == ReceiveDisplayMode.Str ? ReceiveDisplayMode.Hex : ReceiveDisplayMode.Str,
             () => TimestampEnabled = !TimestampEnabled,
             PrepareSessionCloseAsync,
-            NotifyOpenCommandState));
+            NotifyOpenCommandState,
+            () => IsBottomSendVisible,
+            IsPortConfirmed));
         SerialParameters = new SerialParametersEditorViewModel(new SerialParametersEditorCallbacks(
             GetDefaultSerialSettings,
             ApplyDefaultSerialSettings,
@@ -140,6 +143,9 @@ public partial class MainViewModel : ApplicationSettingsViewModel, IAsyncDisposa
         LoadHighlightFilterRules();
         SendHistoryFileService.LoadInto(_sendHistory);
         SyncAppearanceSelection();
+        // Render the remembered port list before the first (cold, seconds-long) enumeration so
+        // the left pane is populated as soon as the window paints.
+        ApplyCachedPorts();
         _ = RefreshPortsAsync();
         ApplySystemBehaviorSettings();
     }
@@ -228,6 +234,7 @@ public partial class MainViewModel : ApplicationSettingsViewModel, IAsyncDisposa
         CompositionTarget.Rendering -= OnCompositionRendering;
         _settingsSaveTimer.Stop();
         _settingsSaveTimer.Tick -= OnSettingsSaveTick;
+        ClearProvisionalPorts();
         if (PluginSystem is { } pluginSystem)
         {
             await pluginSystem.Service.StopAllAsync();

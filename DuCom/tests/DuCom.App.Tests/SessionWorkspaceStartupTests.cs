@@ -36,7 +36,7 @@ public sealed class SessionWorkspaceStartupTests
         HashSet<string> visible = [];
         SessionWorkspaceViewModel workspace = CreateWorkspace(visible, created);
         workspace.HandleDiscoveredPorts(["COM2"]);
-        SessionViewModel opened = workspace.OpenPortAsync("COM2", false).GetAwaiter().GetResult()!;
+        SessionViewModel opened = workspace.OpenPortAsync("COM2").GetAwaiter().GetResult()!;
         Assert.True(opened.IsOpen);
         workspace.SetPersistedState(new Dictionary<string, PortSettingSnapshot>(), [], [], ["COM2"], "COM2", null);
         workspace.RestorePersistedSessionsAsync().GetAwaiter().GetResult();
@@ -44,6 +44,49 @@ public sealed class SessionWorkspaceStartupTests
         Assert.Same(opened, Assert.Single(workspace.Sessions));
         Assert.True(opened.IsOpen);
         Assert.Equal(["COM2"], created);
+        workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    });
+
+    [Fact]
+    public void ClosedSessionRestoresSendDraftAndPerPortSendPanelSwitch() => WpfTestDispatcher.Run(() =>
+    {
+        List<string> created = [];
+        SessionWorkspaceViewModel workspace = CreateWorkspace(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "COM3" }, created);
+        workspace.SetPersistedState(new Dictionary<string, PortSettingSnapshot>
+        {
+            ["COM3"] = new(115200, 8, System.IO.Ports.StopBits.One, System.IO.Ports.Parity.None,
+                System.IO.Ports.Handshake.None, "utf-8", BottomSendVisible: false, SendTextDraft: "55 AA 01"),
+        }, [], [], [], null, null);
+
+        workspace.SelectPort("COM3");
+
+        SessionViewModel session = Assert.Single(workspace.Sessions);
+        Assert.Equal("55 AA 01", session.SendText);
+        Assert.False(session.IsBottomSendVisible);
+        // The per-port switch alone hides the panel even while the global view-menu switch is on.
+        Assert.False(session.IsSendPaneVisible);
+        workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    });
+
+    [Fact]
+    public void ReopeningPortKeepsSendDraftAndSendPanelSwitch() => WpfTestDispatcher.Run(() =>
+    {
+        List<string> created = [];
+        SessionWorkspaceViewModel workspace = CreateWorkspace(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "COM4" }, created);
+        workspace.HandleDiscoveredPorts(["COM4"]);
+
+        SessionViewModel opened = workspace.OpenPortAsync("COM4").GetAwaiter().GetResult()!;
+        opened.SendText = "AT+RESET";
+        opened.IsBottomSendVisible = false;
+        opened.CloseAsync().GetAwaiter().GetResult();
+        Assert.False(opened.IsOpen);
+        Assert.Equal("AT+RESET", opened.SendText);
+
+        SessionViewModel reopened = workspace.OpenPortAsync("COM4").GetAwaiter().GetResult()!;
+        Assert.True(reopened.IsOpen);
+        Assert.NotSame(opened, reopened);
+        Assert.Equal("AT+RESET", reopened.SendText);
+        Assert.False(reopened.IsBottomSendVisible);
         workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
     });
 
@@ -60,7 +103,7 @@ public sealed class SessionWorkspaceStartupTests
         },
         () => [], visible.Contains, _ => { }, () => Task.CompletedTask, () => Task.CompletedTask,
         () => { }, () => { }, () => { }, _ => false, () => { }, _ => { }, _ => { }, _ => { }, key => key,
-        () => { }, () => { }, _ => Task.FromResult(true), () => { }));
+        () => { }, () => { }, _ => Task.FromResult(true), () => { }, () => true, visible.Contains));
 
     public class FakeSession : DispatchProxy
     {

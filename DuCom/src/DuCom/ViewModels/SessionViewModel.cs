@@ -12,6 +12,7 @@ public partial class SessionViewModel : ObservableObject, IAsyncDisposable, ISer
 {
     private readonly IWorkspaceSession _session;
     private readonly ScriptGroupHost _commandGroupHost;
+    private Guid? _preferredCommandGroupId;
 
     internal SessionViewModel(
         IWorkspaceSession session,
@@ -23,10 +24,12 @@ public partial class SessionViewModel : ObservableObject, IAsyncDisposable, ISer
         bool followEnd = true,
         bool filterEnabled = true,
         IReadOnlyList<HighlightFilterRuleProject>? highlightRuleProjects = null,
-        Guid? highlightRuleProjectId = null)
+        Guid? highlightRuleProjectId = null,
+        Guid? initialCommandGroupId = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         PortName = session.Settings.PortName;
+        _preferredCommandGroupId = initialCommandGroupId;
         _commandGroupHost = new ScriptGroupHost(
             canStart: () => IsOpen && SelectedCommandGroup is { Commands.Count: > 0 },
             send: (command, cancellationToken) =>
@@ -86,6 +89,30 @@ public partial class SessionViewModel : ObservableObject, IAsyncDisposable, ISer
 
     public LineStoreSnapshot GetDisplaySnapshot(LineCursor? cursor, int maximumSegments) =>
         _session.GetDisplaySnapshot(cursor, maximumSegments);
+
+    /// <summary>Raised when a user-visible per-port preference changes and should be persisted.</summary>
+    internal event Action<SessionViewModel>? PreferenceChanged;
+
+    internal void NotifyPreferenceChanged() => PreferenceChanged?.Invoke(this);
+
+    /// <summary>
+    /// Restores the per-port state that must survive a session rebuild: the send draft, the
+    /// selected command group and the bottom send panel visibility. Values originate from
+    /// <see cref="PortSessionPreferences"/> so closing and reopening a port never drops them.
+    /// </summary>
+    internal void ApplyRestoredState(PortSessionPreferences preferences)
+    {
+        if (!string.IsNullOrEmpty(preferences.SendTextDraft))
+        {
+            SendText = preferences.SendTextDraft;
+        }
+
+        IsBottomSendVisible = preferences.BottomSendVisible;
+        if (preferences.CommandGroupId is { } commandGroupId)
+        {
+            SelectPreferredCommandGroup(commandGroupId);
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

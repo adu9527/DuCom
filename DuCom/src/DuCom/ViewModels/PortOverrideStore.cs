@@ -61,7 +61,10 @@ internal sealed class PortOverrideStore
             session?.AutoReconnect ?? previous?.AutoReconnect,
             projectId,
             projectId is null && (session is not null || previous?.HighlightRuleChoiceMade == true),
-            settings?.ReplyOnNewLine ?? session?.WorkspaceSession.Settings.ReplyOnNewLine ?? previous?.ReplyOnNewLine ?? false);
+            settings?.ReplyOnNewLine ?? session?.WorkspaceSession.Settings.ReplyOnNewLine ?? previous?.ReplyOnNewLine ?? false,
+            session?.SelectedCommandGroup?.Id ?? previous?.CommandGroupId,
+            session?.IsBottomSendVisible ?? previous?.BottomSendVisible,
+            session is null ? previous?.SendTextDraft : session.SendText);
     }
 
     public Dictionary<string, PortSettingSnapshot> Capture(

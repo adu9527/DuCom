@@ -117,6 +117,9 @@ public sealed partial class PluginSystemService : IAsyncDisposable
     private long _lastBudgetWarningLoggedBytes;
     private bool _initialized;
 
+    /// <summary>Full factory-pack re-verification cadence even when nothing observable changed.</summary>
+    private static readonly TimeSpan FactoryVerificationLifetime = TimeSpan.FromDays(7);
+
     public PluginSystemService(
         PluginHostPaths paths,
         IPluginHostEnvironment environment,

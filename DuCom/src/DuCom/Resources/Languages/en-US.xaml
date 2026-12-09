@@ -758,6 +758,8 @@
     <system:String x:Key="Plugins.Column.Id">Plugin id</system:String>
     <system:String x:Key="Plugins.Column.Version">Version</system:String>
     <system:String x:Key="Settings.ReplyOnNewLine">Start replies on a new line</system:String>
+    <system:String x:Key="Settings.BottomSendPanel">Show bottom send panel</system:String>
+    <system:String x:Key="Settings.BottomSendPanel.Hint">Applies to this port only and is remembered per port. The "Show bottom send panel" item in the View menu is the global switch: turning it off hides the panel for every port.</system:String>
     <system:String x:Key="Settings.ReplyOnNewLine.Hint">Start a new line after sending or a receive gap of 200 ms. Affects display and formatted logs only; no extra newline is sent. Saved per port and applied immediately.</system:String>
     <system:String x:Key="Plugins.Column.Source">Source</system:String>
     <system:String x:Key="Plugins.Column.State">State</system:String>

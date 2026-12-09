@@ -74,6 +74,45 @@ public sealed class PortOverrideStoreTests
         Assert.Equal(projectId, result.HighlightRuleProjectId);
     }
 
+    [Fact]
+    public void SendDraftCommandGroupAndSendPanelSwitchSurviveSnapshotAndStayPerPort()
+    {
+        PortOverrideStore store = new();
+        Guid groupId = Guid.NewGuid();
+        store.Replace(new Dictionary<string, PortSettingSnapshot>
+        {
+            ["COM5"] = new(115200, 8, StopBits.One, Parity.None, Handshake.None, Encoding.UTF8.WebName,
+                CommandGroupId: groupId, BottomSendVisible: false, SendTextDraft: "55 AA 01 04"),
+        });
+
+        string json = System.Text.Json.JsonSerializer.Serialize(store.Capture([], CreateDefaults()));
+        PortOverrideStore restored = new();
+        restored.Replace(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, PortSettingSnapshot>>(json)!);
+
+        Assert.True(restored.TryGet("COM5", out PortSettingSnapshot? values));
+        Assert.Equal(groupId, values!.CommandGroupId);
+        Assert.False(values.BottomSendVisible);
+        Assert.Equal("55 AA 01 04", values.SendTextDraft);
+        Assert.False(restored.TryGet("COM6", out _));
+    }
+
+    [Fact]
+    public void RememberKeepsSendDraftWhenOnlyTransportChanges()
+    {
+        PortOverrideStore store = new();
+        store.Replace(new Dictionary<string, PortSettingSnapshot>
+        {
+            ["COM9"] = new(115200, 8, StopBits.One, Parity.None, Handshake.None, Encoding.UTF8.WebName,
+                SendTextDraft: "read 1"),
+        });
+
+        store.Remember("COM9", SerialPortSettings.Default("COM9") with { BaudRate = 460800 }, null, CreateDefaults());
+
+        Dictionary<string, PortSettingSnapshot> captured = store.Capture([], CreateDefaults());
+        Assert.Equal(460800, captured["COM9"].BaudRate);
+        Assert.Equal("read 1", captured["COM9"].SendTextDraft);
+    }
+
     private static ApplicationSessionDefaults CreateDefaults() => new(
         115200, 8, StopBits.One, Parity.None, Handshake.None, Encoding.UTF8.WebName,
         ReceiveDisplayMode.Str, true, true, "Logs", 64, true, 64,

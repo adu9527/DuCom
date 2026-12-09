@@ -82,6 +82,9 @@ public partial class MainViewModel
 
         if (e.Category.HasFlag(ApplicationSettingChangeCategory.Persist))
         {
+            // The view menu owns the global switch; push it to the sessions so a per-port
+            // "hidden" state never reopens the panel until the user turns the port back on.
+            Workspace.SetGlobalBottomSendVisible(IsBottomSendVisible);
             MarkSettingsDirty();
         }
 

@@ -501,6 +501,9 @@
                                                         <DataTrigger Binding="{Binding State}" Value="Closing">
                                                             <Setter Property="Fill" Value="{DynamicResource Brush.Caution}" />
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsConnecting}" Value="True">
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Caution}" />
+                                                        </DataTrigger>
                                                         <DataTrigger Binding="{Binding HasFault}" Value="True">
                                                             <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
                                                         </DataTrigger>
@@ -792,6 +795,9 @@
                                                          <DataTrigger Binding="{Binding IsBusy}" Value="True">
                                                              <Setter Property="Fill" Value="{DynamicResource Brush.Caution}" />
                                                          </DataTrigger>
+                                                         <DataTrigger Binding="{Binding IsRestoring}" Value="True">
+                                                             <Setter Property="Fill" Value="{DynamicResource Brush.Caution}" />
+                                                         </DataTrigger>
                                                          <DataTrigger Binding="{Binding HasFault}" Value="True">
                                                              <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
                                                          </DataTrigger>
@@ -869,6 +875,9 @@
                                                              <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
                                                          </DataTrigger>
                                                          <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                             <Setter Property="Fill" Value="{DynamicResource Brush.Caution}" />
+                                                         </DataTrigger>
+                                                         <DataTrigger Binding="{Binding IsRestoring}" Value="True">
                                                              <Setter Property="Fill" Value="{DynamicResource Brush.Caution}" />
                                                          </DataTrigger>
                                                          <DataTrigger Binding="{Binding HasFault}" Value="True">

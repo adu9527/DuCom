@@ -236,6 +236,12 @@ public sealed partial class PluginSystemService
     {
         ArgumentNullException.ThrowIfNull(pack);
         string targetDir = _installer.GetVersionDirectory(pack.PluginId, pack.Version);
+        if (IsFactoryPackVerificationCurrent(pack, targetDir))
+        {
+            ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' {pack.Version} matches the verified install; skipping extraction and digest comparison.");
+            return;
+        }
+
         string staging = Path.Combine(_paths.InstalledRoot, "Staging", $"factory-{pack.PluginId}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
         try
@@ -274,6 +280,7 @@ public sealed partial class PluginSystemService
                         && string.Equals(v.Path, targetDir, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(v.Digest, result.Digest, StringComparison.OrdinalIgnoreCase)))
                 {
+                    RememberFactoryVerification(pack, targetDir);
                     return;
                 }
             }
@@ -329,6 +336,7 @@ public sealed partial class PluginSystemService
                 };
             });
             ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' {pack.Version} materialized from embedded content; digest={digest}; staleBackupRemoved={backup is not null}.");
+            RememberFactoryVerification(pack, targetDir);
             // The backup only guards the directory swap above; once the new content and the
             // registry record are in place it has no reader and must not accumulate.
             if (backup is not null)
@@ -359,7 +367,114 @@ public sealed partial class PluginSystemService
     }
 
     /// <summary>
-    /// Built-in plugins that stay installed but off on first run. The background image and
+    /// Startup verification compares the embedded bytes against the installed directory by
+    /// extracting a staging copy and hashing both trees, which costs tens of megabytes of IO
+    /// on every launch. A recorded verification for the same host build and pack version with
+    /// an unchanged file set is enough to skip that work; anything that looks different falls
+    /// back to the full comparison.
+    /// </summary>
+    private bool IsFactoryPackVerificationCurrent(FactoryPackDefinition pack, string targetDir)
+    {
+        string appStamp = FactoryPackAppStamp();
+        if (appStamp.Length == 0) return false;
+        if (!_registry.Current.Plugins.TryGetValue(pack.PluginId, out PluginRegistryEntry? entry)) return false;
+        FactoryVerificationRecord? verified = entry.FactoryVerification;
+        if (verified is null
+            || !string.Equals(verified.AppStamp, appStamp, StringComparison.Ordinal)
+            || !string.Equals(verified.Version, pack.Version, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // Periodic re-verification catches silent corruption that keeps sizes and timestamps.
+        if (DateTime.UtcNow - verified.VerifiedAtUtc >= FactoryVerificationLifetime) return false;
+        if (!Directory.Exists(targetDir)) return false;
+        if (!entry.InstalledVersions.Any(version => string.Equals(version.Version, pack.Version, StringComparison.Ordinal)
+                && string.Equals(version.Path, targetDir, StringComparison.OrdinalIgnoreCase)
+                && version.Digest.Length > 0))
+        {
+            return false;
+        }
+
+        return MeasureDirectory(targetDir) is { } measured
+            && measured.Count == verified.FileCount
+            && measured.TotalBytes == verified.TotalBytes
+            && measured.NewestWriteUtc == verified.NewestFileWriteUtc;
+    }
+
+    private void RememberFactoryVerification(FactoryPackDefinition pack, string targetDir)
+    {
+        string appStamp = FactoryPackAppStamp();
+        if (appStamp.Length == 0) return;
+        if (MeasureDirectory(targetDir) is not { } measured) return;
+        try
+        {
+            _registry.Mutate(data =>
+            {
+                if (!data.Plugins.TryGetValue(pack.PluginId, out PluginRegistryEntry? entry)) return data;
+                data.Plugins[pack.PluginId] = entry with
+                {
+                    FactoryVerification = new FactoryVerificationRecord
+                    {
+                        Version = pack.Version,
+                        AppStamp = appStamp,
+                        FileCount = measured.Count,
+                        TotalBytes = measured.TotalBytes,
+                        NewestFileWriteUtc = measured.NewestWriteUtc,
+                        VerifiedAtUtc = DateTime.UtcNow,
+                    },
+                };
+                return data;
+            });
+        }
+        catch (Exception exception)
+        {
+            ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' verification stamp could not be recorded: {exception.Message}");
+        }
+    }
+
+    /// <summary>Host build identity: a rebuilt executable invalidates every recorded verification.</summary>
+    private static string FactoryPackAppStamp()
+    {
+        string? path = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(path)) return string.Empty;
+        try
+        {
+            FileInfo executable = new(path);
+            return executable.Exists
+                ? $"{executable.Length}|{executable.LastWriteTimeUtc.Ticks}"
+                : string.Empty;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static (int Count, long TotalBytes, DateTime NewestWriteUtc)? MeasureDirectory(string directory)
+    {
+        try
+        {
+            int count = 0;
+            long total = 0;
+            DateTime newest = DateTime.MinValue;
+            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                FileInfo info = new(file);
+                count++;
+                total += info.Length;
+                if (info.LastWriteTimeUtc > newest) newest = info.LastWriteTimeUtc;
+            }
+
+            return (count, total, newest);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Built-in plugins that stay installed but off on first run. The background image and
     /// the stopwatch define the empty workspace and start on their own; these five are
     /// opt-in so the idle baseline stays small and their memory cost is a conscious choice.
     /// Any other factory or third-party pack keeps the historical default-on behavior.

@@ -56,6 +56,22 @@ public sealed record AttemptRecord
     [JsonPropertyName("recoveryNotified")] public bool RecoveryNotified { get; init; }
 }
 
+/// <summary>
+/// Proof that an installed factory pack was compared against the bytes embedded in this
+/// executable. It lets startup skip re-extracting and re-hashing tens of megabytes: the
+/// stamp invalidates itself whenever the host executable is rebuilt, the pack version
+/// changes, any installed file is rewritten, or the periodic re-verification comes due.
+/// </summary>
+public sealed record FactoryVerificationRecord
+{
+    [JsonPropertyName("version")] public string Version { get; init; } = string.Empty;
+    [JsonPropertyName("appStamp")] public string AppStamp { get; init; } = string.Empty;
+    [JsonPropertyName("fileCount")] public int FileCount { get; init; }
+    [JsonPropertyName("totalBytes")] public long TotalBytes { get; init; }
+    [JsonPropertyName("newestFileWriteUtc")] public DateTime NewestFileWriteUtc { get; init; }
+    [JsonPropertyName("verifiedAtUtc")] public DateTime VerifiedAtUtc { get; init; }
+}
+
 public sealed record PluginRegistryEntry
 {
     [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
@@ -70,6 +86,11 @@ public sealed record PluginRegistryEntry
     [JsonPropertyName("trustedNativeHelperDigest")] public string TrustedNativeHelperDigest { get; init; } = "";
     [JsonPropertyName("rememberedGrants")] public List<RememberedGrantRecord> RememberedGrants { get; init; } = [];
     [JsonPropertyName("lastAttempt")] public AttemptRecord? LastAttempt { get; init; }
+    /// <summary>
+    /// Last factory-pack verification for the currently installed built-in version. Null means
+    /// the next startup must fall back to the full extract-and-compare path.
+    /// </summary>
+    [JsonPropertyName("factoryVerification")] public FactoryVerificationRecord? FactoryVerification { get; init; }
 }
 
 public sealed record PendingNoticeRecord

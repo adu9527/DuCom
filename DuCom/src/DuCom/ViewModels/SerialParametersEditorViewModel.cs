@@ -27,6 +27,7 @@ internal interface ISerialParametersSession : INotifyPropertyChanged
     bool LoggingEnabled { get; set; }
     bool FollowEnd { get; set; }
     bool FilterEnabled { get; set; }
+    bool IsBottomSendVisible { get; set; }
     Task ApplySettingsAsync(SerialPortSettings settings, CancellationToken cancellationToken = default);
 }
 
@@ -129,6 +130,12 @@ public partial class SerialParametersEditorViewModel : ObservableObject, IDispos
     [ObservableProperty] public partial bool SerialParameterFollowEnd { get; set; } = true;
     [ObservableProperty] public partial bool SerialParameterFilterEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Per-port copy of the bottom send panel switch. The view menu owns the global master
+    /// switch; this one only affects the serial port edited in this popup.
+    /// </summary>
+    [ObservableProperty] public partial bool SerialParameterBottomSendVisible { get; set; } = true;
+
     public string ActiveEncodingName => _targetSession is not null
         ? _targetSession.Settings.EncodingName
         : _callbacks.GetActiveSession()?.Settings.EncodingName ?? _callbacks.GetDefaultSettings().EncodingName;
@@ -151,6 +158,7 @@ public partial class SerialParametersEditorViewModel : ObservableObject, IDispos
         {
             SerialParameterSendMode = sendMode;
             SerialParameterNewline = newline;
+            SerialParameterBottomSendVisible = true;
         });
     }
 
@@ -168,6 +176,7 @@ public partial class SerialParametersEditorViewModel : ObservableObject, IDispos
             SerialParameterLoggingEnabled = session.LoggingEnabled;
             SerialParameterFollowEnd = session.FollowEnd;
             SerialParameterFilterEnabled = session.FilterEnabled;
+            SerialParameterBottomSendVisible = session.IsBottomSendVisible;
             SerialParameterSendMode = session.SendMode;
             SerialParameterNewline = session.Newline;
             SerialParameterInterpretSendEscapes = session.InterpretSendEscapes;
@@ -574,6 +583,19 @@ public partial class SerialParametersEditorViewModel : ObservableObject, IDispos
     partial void OnSerialParameterLoggingEnabledChanged(bool value) => ApplySessionPreferenceChange(session => session.LoggingEnabled = value);
     partial void OnSerialParameterFollowEndChanged(bool value) => ApplySessionPreferenceChange(session => session.FollowEnd = value);
     partial void OnSerialParameterFilterEnabledChanged(bool value) => ApplySessionPreferenceChange(session => session.FilterEnabled = value);
+
+    partial void OnSerialParameterBottomSendVisibleChanged(bool value)
+    {
+        if (_isLoading || _targetSession is not { } session)
+        {
+            return;
+        }
+
+        // Layout-only preference: the port does not need a reopen, so it skips the
+        // "requires reopen" notice used by the receive-side preferences.
+        session.IsBottomSendVisible = value;
+        _callbacks.RememberPortOverride(session, null);
+    }
     partial void OnSerialParameterBaudRateChanged(int value) => UpdateDefaultTransport(settings => settings with { BaudRate = value });
     partial void OnSerialParameterDataBitsChanged(int value) => UpdateDefaultTransport(settings => settings with { DataBits = value });
     partial void OnSerialParameterStopBitsChanged(StopBits value) => UpdateDefaultTransport(settings => settings with { StopBits = value });

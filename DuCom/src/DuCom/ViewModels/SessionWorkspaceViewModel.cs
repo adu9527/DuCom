@@ -36,7 +36,9 @@ internal sealed record SessionWorkspaceCallbacks(
     Action ToggleDefaultReceiveMode,
     Action ToggleDefaultTimestamp,
     Func<SessionViewModel, Task<bool>> PrepareSessionClose,
-    Action NotifyMainCommands);
+    Action NotifyMainCommands,
+    Func<bool> GetGlobalBottomSendVisible,
+    Func<string, bool> IsPortConfirmed);
 
 public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposable
 {
@@ -45,6 +47,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
     private readonly SessionWorkspaceCallbacks _callbacks;
     private readonly PortOverrideStore _overrides = new();
     private readonly HashSet<string> _reconnectingPorts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _restoringPorts = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _discoveredPorts = new(StringComparer.OrdinalIgnoreCase);
     private List<string> _persistedRightPanePorts = [];
     private List<string> _persistedSessionOrder = [];
@@ -151,7 +154,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         RememberPortOverride(session.PortName);
     }
 
-    internal async Task<SessionViewModel?> OpenPortAsync(string portName)
+    internal async Task<SessionViewModel?> OpenPortAsync(string portName, bool sessionRestore = false)
     {
         if (!_discoveredPorts.Contains(portName))
         {
@@ -184,52 +187,63 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             }
         }
 
-        bool rightPane = RightSessions.Contains(session);
-        if (rightPane) SelectedRightSession = session;
-        if (!_discoveredPorts.Contains(portName))
+        // A restored session presents itself as "connecting" from the moment its tab exists:
+        // the user never reads the pre-open gap as a failure, and a manual connect click
+        // cannot race the restore attempt into a second (failing) open.
+        if (sessionRestore) session.SetRestoring(true);
+        try
         {
-            session.IsAvailable = false;
-            OnPropertyChanged(nameof(HasSessions));
-            SelectAvailableSession();
-            Program.DiagnosticLog?.Information($"Ignored open request after serial port disappeared during session rebuild. Port={portName}");
-            return null;
-        }
-        PortCommandResult result = await session.OpenAsync();
-        if (!Sessions.Contains(session))
-        {
-            Program.DiagnosticLog?.Information($"Ignored late open result after session tab was closed. Port={portName}; Result={result}");
-            NotifyCommandStates();
-            return null;
-        }
-
-        if (result != PortCommandResult.Succeeded)
-        {
+            bool rightPane = RightSessions.Contains(session);
+            if (rightPane) SelectedRightSession = session;
             if (!_discoveredPorts.Contains(portName))
             {
-                Program.DiagnosticLog?.Information($"Open failed after serial port disappeared; suppressing failure dialog. Port={portName}; Result={result}");
+                session.IsAvailable = false;
+                OnPropertyChanged(nameof(HasSessions));
+                SelectAvailableSession();
+                Program.DiagnosticLog?.Information($"Ignored open request after serial port disappeared during session rebuild. Port={portName}");
                 return null;
             }
-            if (!rightPane && previous is not null && !ReferenceEquals(previous, session) && Sessions.Contains(previous)) SelectedSession = previous;
-            else if (!rightPane) SelectedSession = session;
-            string message = _callbacks.Localize("Status.OpenFailed").Replace("{0}", session.FaultMessage, StringComparison.Ordinal);
-            _callbacks.SetStatus(message);
-            Program.DiagnosticLog?.Warning($"Open failed. Port={portName}; Result={result}; Fault={session.FaultMessage}; CreatedNew={created}");
-            // No modal dialog: the in-page fault warning already shows the same message
-            // with retry, and its close button closes the failed session directly.
-        }
-        else
-        {
-            if (!rightPane) SelectedSession = session;
-            _callbacks.SetStatus(string.Empty);
-            if (session.IsOpen) RememberPortOverride(portName);
-            Program.DiagnosticLog?.Information($"Open command completed. Port={portName}; Result={result}; IsOpen={session.IsOpen}; Fault={session.FaultMessage}");
-        }
+            PortCommandResult result = await session.OpenAsync();
+            if (!Sessions.Contains(session))
+            {
+                Program.DiagnosticLog?.Information($"Ignored late open result after session tab was closed. Port={portName}; Result={result}");
+                NotifyCommandStates();
+                return null;
+            }
 
-        NotifyCommandStates();
-        stopwatch.Stop();
-        if (stopwatch.Elapsed >= SlowOperationThreshold)
-            Program.DiagnosticLog?.Warning($"Slow open command. Port={portName}; ElapsedMs={stopwatch.Elapsed.TotalMilliseconds:0.0}; IsOpen={session.IsOpen}");
-        return session is { IsOpen: true } ? session : null;
+            if (result != PortCommandResult.Succeeded)
+            {
+                if (!_discoveredPorts.Contains(portName))
+                {
+                    Program.DiagnosticLog?.Information($"Open failed after serial port disappeared; suppressing failure dialog. Port={portName}; Result={result}");
+                    return null;
+                }
+                if (!rightPane && previous is not null && !ReferenceEquals(previous, session) && Sessions.Contains(previous)) SelectedSession = previous;
+                else if (!rightPane) SelectedSession = session;
+                string message = _callbacks.Localize("Status.OpenFailed").Replace("{0}", session.FaultMessage, StringComparison.Ordinal);
+                _callbacks.SetStatus(message);
+                Program.DiagnosticLog?.Warning($"Open failed. Port={portName}; Result={result}; Fault={session.FaultMessage}; CreatedNew={created}; Restore={sessionRestore}");
+                // No modal dialog: the in-page fault warning already shows the same message
+                // with retry, and its close button closes the failed session directly.
+            }
+            else
+            {
+                if (!rightPane) SelectedSession = session;
+                _callbacks.SetStatus(string.Empty);
+                if (session.IsOpen) RememberPortOverride(portName);
+                Program.DiagnosticLog?.Information($"Open command completed. Port={portName}; Result={result}; IsOpen={session.IsOpen}; Fault={session.FaultMessage}");
+            }
+
+            NotifyCommandStates();
+            stopwatch.Stop();
+            if (stopwatch.Elapsed >= SlowOperationThreshold)
+                Program.DiagnosticLog?.Warning($"Slow open command. Port={portName}; ElapsedMs={stopwatch.Elapsed.TotalMilliseconds:0.0}; IsOpen={session.IsOpen}");
+            return session is { IsOpen: true } ? session : null;
+        }
+        finally
+        {
+            if (sessionRestore) session.SetRestoring(false);
+        }
     }
 
     internal async Task TogglePortAsync(string portName)
@@ -299,7 +313,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
     [RelayCommand]
     private async Task ToggleSessionConnectionAsync(SessionViewModel session)
     {
-        if (session.IsBusy || !Sessions.Contains(session) || !_discoveredPorts.Contains(session.PortName)) return;
+        if (session.IsBusy || session.IsRestoring || !Sessions.Contains(session) || !_discoveredPorts.Contains(session.PortName)) return;
         try
         {
             if (session.IsOpen) await session.CloseAsync(); else await OpenPortAsync(session.PortName);
@@ -530,9 +544,26 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
     {
         if (_sessionsRestored) return;
         _sessionsRestored = true;
+        Stopwatch restoreWatch = Stopwatch.StartNew();
+        // Reported before the refresh wait so the port list can show "connecting" instead of
+        // "not connected" while the first enumeration is still running.
+        string[] pendingPorts = SessionWorkspacePolicy.ResolveOpenPorts(_persistedOpenSessionPorts, _persistedRightPanePorts, _persistedSessionOrder);
+        foreach (string port in pendingPorts)
+        {
+            _restoringPorts.Add(port);
+        }
+        if (pendingPorts.Length > 0)
+        {
+            Program.DiagnosticLog?.Information($"Session restore started. Ports={string.Join(",", pendingPorts)}");
+        }
+
         await _callbacks.WaitForPortRefresh();
         string[] openPorts = SessionWorkspacePolicy.ResolveOpenPorts(_persistedOpenSessionPorts, _persistedRightPanePorts, _persistedSessionOrder);
-        if (openPorts.Length == 0) return;
+        if (openPorts.Length == 0)
+        {
+            _restoringPorts.Clear();
+            return;
+        }
         _loading = true;
         try
         {
@@ -541,12 +572,23 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
                 // A visibility preference gates automatic restore, never an
                 // explicit connection the user already opened in this process.
                 if (FindSession(port) is { IsOpen: true }) continue;
-                if (!_callbacks.IsPortAvailable(port))
+                // A remembered port that stays visible across an unconfirmed discovery pass is
+                // not restored: the panel keeps showing it as "connecting"-free, but opening
+                // a genuinely absent device would surface a startup fault card.
+                if (!_callbacks.IsPortConfirmed(port) || !_callbacks.IsPortAvailable(port))
                 {
-                    Program.DiagnosticLog?.Warning($"Persisted session port is not currently available. Port={port}");
+                    _restoringPorts.Remove(port);
+                    Program.DiagnosticLog?.Warning($"Persisted session port is not confirmed by live discovery; restore skipped. Port={port}; Confirmed={_callbacks.IsPortConfirmed(port)}");
                     continue;
                 }
-                if (await OpenPortAsync(port) is null) Program.DiagnosticLog?.Warning($"Persisted session could not be reopened. Port={port}");
+                try
+                {
+                    if (await OpenPortAsync(port, sessionRestore: true) is null) Program.DiagnosticLog?.Warning($"Persisted session could not be reopened. Port={port}");
+                }
+                finally
+                {
+                    _restoringPorts.Remove(port);
+                }
             }
             HashSet<string> rightPorts = new(_persistedRightPanePorts, StringComparer.OrdinalIgnoreCase);
             SessionViewModel? left = Sessions.FirstOrDefault(session => session.IsOpen && !rightPorts.Contains(session.PortName) &&
@@ -562,8 +604,21 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             SelectedSession = left;
             _callbacks.SelectPort(left?.PortName);
         }
-        finally { _loading = false; NotifyCommandStates(); }
+        finally
+        {
+            _restoringPorts.Clear();
+            _loading = false;
+            NotifyCommandStates();
+            restoreWatch.Stop();
+            Program.DiagnosticLog?.Information($"Session restore finished. Requested={openPorts.Length}; Open={Sessions.Count(session => session.IsOpen)}; ElapsedMs={restoreWatch.Elapsed.TotalMilliseconds:0.0}");
+        }
     }
+
+    /// <summary>
+    /// True while a remembered port is queued for automatic reopen. The port list renders
+    /// these entries as "connecting" so the pre-open gap never looks like a failed connect.
+    /// </summary>
+    internal bool IsPortRestoring(string portName) => _restoringPorts.Contains(portName);
 
     internal Dictionary<string, PortSettingSnapshot> CapturePortOverrides() => _overrides.Capture(Sessions, _callbacks.GetDefaults());
     internal void RememberSessionHighlightProject(SessionViewModel session) => RememberPortOverride(session.PortName);
@@ -626,7 +681,8 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             app.SendPrefixEnabled, app.SendPrefix, app.TimestampFormat, values?.FollowEnd ?? true,
             values?.FilterEnabled ?? true, values?.SendMode ?? app.SendMode, values?.Newline ?? app.Newline,
             values is { HighlightRuleChoiceMade: true } ? values.HighlightRuleProjectId
-                : values?.HighlightRuleProjectId ?? (projects.Count > 0 ? projects[0].Id : null));
+                : values?.HighlightRuleProjectId ?? (projects.Count > 0 ? projects[0].Id : null),
+            values?.CommandGroupId, values?.BottomSendVisible ?? true, values?.SendTextDraft);
         SessionViewModel session = CreateSession(settings, preferences);
         session.AutoReconnect = values?.AutoReconnect ?? false;
         return session;
@@ -640,7 +696,13 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             preferences.SendPrefixEnabled, preferences.SendPrefix, preferences.TimestampFormat);
         SessionViewModel session = new(_callbacks.CreateWorkspaceSession(options), preferences.ReceiveMode,
             preferences.TimestampEnabled, preferences.LoggingEnabled, preferences.SendMode, preferences.Newline,
-            preferences.FollowEnd, preferences.FilterEnabled, _callbacks.GetHighlightProjects(), preferences.HighlightRuleProjectId);
+            preferences.FollowEnd, preferences.FilterEnabled, _callbacks.GetHighlightProjects(), preferences.HighlightRuleProjectId,
+            preferences.CommandGroupId);
+        // Restore per-port state (send draft, command group, send panel switch) before wiring
+        // observers so a rebuilt session reopens exactly where the user left it.
+        session.ApplyRestoredState(preferences);
+        session.ApplyGlobalBottomSendVisible(_callbacks.GetGlobalBottomSendVisible());
+        session.PreferenceChanged += OnSessionPreferenceChanged;
         session.ReopenRequested = async item => await OpenPortAsync(item.PortName);
         session.ConnectionClosed = item => { if (Sessions.Contains(item)) SelectAvailableSession(); };
         session.ConnectionFaulted = item =>
@@ -661,6 +723,9 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         bool selectedRight = ReferenceEquals(SelectedRightSession, session);
         SerialPortSettings settings = session.WorkspaceSession.Settings;
         bool autoReconnect = session.AutoReconnect;
+        // Capture the editable state (send draft, command group, panel switch) before the
+        // session is disposed; the replacement session restores it from the port overrides.
+        RememberPortOverride(session.PortName);
         _callbacks.CloseToolWindows(session.PortName);
         if (rightIndex >= 0) RightSessions.RemoveAt(rightIndex);
         Sessions.RemoveAt(index);
@@ -685,7 +750,8 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             app.LogRotationEnabled, Math.Clamp(app.DisplayBudgetMegabytes, 16, 512) * 1024 * 1024, app.LogFileNameFormat,
             app.SendPrefixEnabled, app.SendPrefix, app.TimestampFormat, values?.FollowEnd ?? true, values?.FilterEnabled ?? true,
             values?.SendMode ?? app.SendMode, values?.Newline ?? app.Newline,
-            values is { HighlightRuleChoiceMade: true } ? values.HighlightRuleProjectId : values?.HighlightRuleProjectId ?? (projects.Count > 0 ? projects[0].Id : null));
+            values is { HighlightRuleChoiceMade: true } ? values.HighlightRuleProjectId : values?.HighlightRuleProjectId ?? (projects.Count > 0 ? projects[0].Id : null),
+            values?.CommandGroupId, values?.BottomSendVisible ?? true, values?.SendTextDraft);
     }
 
     internal void RememberPortOverride(string portName)
@@ -703,6 +769,26 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
     }
 
     private SessionViewModel? FindSession(string portName) => Sessions.FirstOrDefault(item => string.Equals(item.PortName, portName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Persists per-port presentation preferences (command group, bottom send panel) as soon as
+    /// the user changes them, so closing and reopening the port restores the same state.
+    /// </summary>
+    private void OnSessionPreferenceChanged(SessionViewModel session)
+    {
+        if (!Sessions.Contains(session)) return;
+        RememberPortOverride(session.PortName);
+    }
+
+    /// <summary>Applies the global bottom send panel switch to every open session.</summary>
+    internal void SetGlobalBottomSendVisible(bool value)
+    {
+        foreach (SessionViewModel session in Sessions)
+        {
+            session.ApplyGlobalBottomSendVisible(value);
+        }
+    }
+
     private SessionViewModel? FindOpenSession(string? portName, bool rightPane) => string.IsNullOrWhiteSpace(portName) ? null :
         Sessions.FirstOrDefault(session => session.IsOpen && session.IsInRightPane == rightPane && string.Equals(session.PortName, portName, StringComparison.OrdinalIgnoreCase));
 

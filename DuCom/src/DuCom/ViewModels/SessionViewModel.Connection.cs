@@ -18,6 +18,21 @@ public partial class SessionViewModel
     [ObservableProperty]
     public partial bool IsBusy { get; private set; }
 
+    /// <summary>
+    /// True while a persisted session is being reopened during startup. It presents the port as
+    /// "connecting" instead of "not connected", and blocks a manual connect click from racing
+    /// the restore attempt (a second open on the same port surfaces as an open failure).
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsRestoring { get; private set; }
+
+    internal void SetRestoring(bool value)
+    {
+        if (IsRestoring == value) return;
+        IsRestoring = value;
+        Program.DiagnosticLog?.Information($"Session restore state changed. Port={PortName}; Restoring={value}; IsOpen={IsOpen}");
+    }
+
     [ObservableProperty]
     public partial bool IsInRightPane { get; set; }
 
@@ -94,7 +109,7 @@ public partial class SessionViewModel
     [RelayCommand]
     private async Task ToggleConnectionAsync()
     {
-        if (IsBusy || !IsAvailable)
+        if (IsBusy || IsRestoring || !IsAvailable)
         {
             return;
         }

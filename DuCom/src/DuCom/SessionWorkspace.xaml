@@ -21,13 +21,20 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="4" />
-                <RowDefinition Height="64" />
+                <RowDefinition Height="Auto">
+                    <RowDefinition.Style>
+                        <Style TargetType="RowDefinition">
+                            <!-- Big command groups scroll inside the strip instead of pushing the send panel. -->
+                            <Setter Property="MaxHeight" Value="150" />
+                        </Style>
+                    </RowDefinition.Style>
+                </RowDefinition>
                 <RowDefinition>
                     <RowDefinition.Style>
                         <Style TargetType="RowDefinition">
                             <Setter Property="Height" Value="4" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding DataContext.IsBottomSendVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                <DataTrigger Binding="{Binding IsSendPaneVisible}" Value="False">
                                     <Setter Property="Height" Value="0" />
                                 </DataTrigger>
                             </Style.Triggers>
@@ -150,7 +157,11 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <StackPanel>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <!--
                         Bottom action bar. A WrapPanel lets the controls reflow onto a second
                         row when split-screen narrows the workspace, so no button is ever
@@ -291,24 +302,35 @@
                         </Button>
                     </WrapPanel>
 
-                    <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding SelectedGroupCommands}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Margin="0,0,6,0"
-                                        Padding="10,3"
-                                        Command="{Binding DataContext.SendScriptCommandCommand, RelativeSource={RelativeSource AncestorType=local:SessionWorkspace}}"
-                                        CommandParameter="{Binding}"
-                                        Content="{Binding Name}"
-                                        ToolTip="{Binding Payload}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                    <!--
+                        Command strip. Long groups (hundreds of commands) keep wrapping but are
+                        clipped to the strip height and become scrollable, so the last commands
+                        stay reachable without dragging the splitter.
+                    -->
+                    <ScrollViewer Grid.Row="1"
+                                  Margin="0,4,0,0"
+                                  CanContentScroll="False"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding SelectedGroupCommands}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Margin="0,0,6,0"
+                                            Padding="10,3"
+                                            Command="{Binding DataContext.SendScriptCommandCommand, RelativeSource={RelativeSource AncestorType=local:SessionWorkspace}}"
+                                            CommandParameter="{Binding}"
+                                            Content="{Binding Name}"
+                                            ToolTip="{Binding Payload}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
             </Border>
 
             <GridSplitter Grid.Row="3"
@@ -319,7 +341,7 @@
                     <Style BasedOn="{StaticResource Style.Splitter}" TargetType="GridSplitter">
                         <Setter Property="Visibility" Value="Visible" />
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding DataContext.IsBottomSendVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                            <DataTrigger Binding="{Binding IsSendPaneVisible}" Value="False">
                                 <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                         </Style.Triggers>
@@ -332,7 +354,7 @@
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Visible" />
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding DataContext.IsBottomSendVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                            <DataTrigger Binding="{Binding IsSendPaneVisible}" Value="False">
                                 <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                         </Style.Triggers>

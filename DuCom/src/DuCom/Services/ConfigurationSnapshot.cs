@@ -104,4 +104,7 @@ internal sealed record PortSettingSnapshot(
     bool? AutoReconnect = null,
     Guid? HighlightRuleProjectId = null,
     bool HighlightRuleChoiceMade = false,
-    bool ReplyOnNewLine = false);
+    bool ReplyOnNewLine = false,
+    Guid? CommandGroupId = null,
+    bool? BottomSendVisible = null,
+    string? SendTextDraft = null);

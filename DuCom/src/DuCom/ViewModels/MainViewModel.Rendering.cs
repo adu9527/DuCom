@@ -117,7 +117,7 @@ public partial class MainViewModel
         foreach (PortItemViewModel port in AvailablePorts)
         {
             sessionsByPort.TryGetValue(port.PortName, out SessionViewModel? session);
-            port.Update(session);
+            port.Update(session, Workspace.IsPortRestoring(port.PortName));
         }
         _serialParametersWindow?.RefreshTransportState();
 

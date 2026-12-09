@@ -28,7 +28,12 @@ public partial class App
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "DuCom",
                 "log-package-preferences.json"));
-            _ = InitializePluginSystemAsync(pluginSystem, legacySettings, legacyPreferences);
+            // Startup verification walks the embedded plugin runtime (tens of megabytes) and
+            // runs synchronously before its first await. Keep it off the UI thread so the shell
+            // paints and the serial-port list appears immediately; every plugin event that
+            // reaches the UI already marshals through the dispatcher, and the shell tolerates
+            // a plugin system that becomes ready a moment later.
+            _ = Task.Run(() => InitializePluginSystemAsync(pluginSystem, legacySettings, legacyPreferences));
         }
         catch (Exception exception)
         {

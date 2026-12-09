@@ -13,6 +13,7 @@ public partial class SessionViewModel
 {
     private const int MaximumWarnings = 50;
     private string _lastLoggedFault = string.Empty;
+    private long _faultCardShownTimestamp;
 
     [ObservableProperty]
     public partial bool IsFaultWarningVisible { get; private set; }
@@ -62,6 +63,7 @@ public partial class SessionViewModel
         PortLifecycleState previousState = State;
         bool previousIsOpen = IsOpen;
         bool previousHasFault = HasFault;
+        bool previousFaultCardVisible = IsFaultWarningVisible;
         string previousFaultMessage = FaultMessage;
         DuCom.Core.Sessions.SerialSessionStatusSnapshot snapshot = _session.Status;
         PortLifecycleSnapshot state = snapshot.State;
@@ -76,6 +78,23 @@ public partial class SessionViewModel
             _lastLoggedFault = FaultMessage;
             Program.DiagnosticLog?.Error($"Session fault. Port={PortName}; Source={snapshot.Fault?.Source}; Message={diagnosticFault}");
         }
+
+        // A fault card that appears and disappears within a few frames looks like a flash
+        // rather than a failure. Record both edges with the visible duration so a reported
+        // "flashed for a moment" can be matched to a concrete cause next time.
+        if (IsFaultWarningVisible && !previousFaultCardVisible)
+        {
+            _faultCardShownTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            Program.DiagnosticLog?.Information($"Fault card shown. Port={PortName}; Message={FaultMessage}");
+        }
+        else if (!IsFaultWarningVisible && previousFaultCardVisible)
+        {
+            long shownTimestamp = _faultCardShownTimestamp;
+            _faultCardShownTimestamp = 0;
+            double visibleMs = shownTimestamp == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(shownTimestamp).TotalMilliseconds;
+            Program.DiagnosticLog?.Information($"Fault card hidden. Port={PortName}; VisibleMs={visibleMs:0.0}");
+        }
+
         if (previousIsOpen && !IsOpen && HasFault)
             ConnectionFaulted?.Invoke(this);
         return previousState != State ||

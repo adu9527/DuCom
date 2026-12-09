@@ -19,4 +19,7 @@ internal sealed record PortSessionPreferences(
     bool FilterEnabled,
     SendMode SendMode,
     NewlinePolicy Newline,
-    Guid? HighlightRuleProjectId);
+    Guid? HighlightRuleProjectId,
+    Guid? CommandGroupId = null,
+    bool BottomSendVisible = true,
+    string? SendTextDraft = null);

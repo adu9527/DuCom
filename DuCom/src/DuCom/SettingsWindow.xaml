@@ -318,6 +318,10 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </Grid>
+                                    <CheckBox Margin="0,14,0,0"
+                                              Content="{DynamicResource Settings.BottomSendPanel}"
+                                              IsChecked="{Binding SerialParameters.SerialParameterBottomSendVisible}"
+                                              ToolTip="{DynamicResource Settings.BottomSendPanel.Hint}" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{DynamicResource Style.SettingsCard}" Visibility="{Binding IsTransportOnly, ElementName=SettingsRoot, Converter={StaticResource BooleanToVisibilityConverter}}">

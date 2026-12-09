@@ -66,6 +66,13 @@ public partial class PortItemViewModel(
     [ObservableProperty]
     public partial bool HasWarnings { get; private set; }
 
+    /// <summary>
+    /// True while a remembered port is queued for automatic reopen or already opening.
+    /// Rendered with the caution color so "about to connect" never reads as "failed".
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsConnecting { get; private set; }
+
     [ObservableProperty]
     public partial bool IsHidden { get; internal set; }
 
@@ -86,11 +93,15 @@ public partial class PortItemViewModel(
     [RelayCommand]
     private void ToggleHidden() => toggleHidden(this);
 
-    internal void Update(SessionViewModel? session)
+    internal void Update(SessionViewModel? session, bool restoring = false)
     {
         State = session?.State ?? PortLifecycleState.Closed;
         IsOpen = session?.IsOpen == true;
         IsBusy = session?.IsBusy == true;
+        // An already-open port keeps its success color; only a port that is still waiting
+        // (or opening) reads as "connecting".
+        IsConnecting = State == PortLifecycleState.Opening
+            || ((restoring || session?.IsRestoring == true) && !IsOpen);
         HasFault = session?.HasFault == true;
         HasWarnings = session?.Warnings.Count > 0;
     }
