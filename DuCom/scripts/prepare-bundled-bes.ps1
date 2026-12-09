@@ -9,15 +9,23 @@ $ErrorActionPreference = "Stop"
 $solutionRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $privateRoot = Join-Path $solutionRoot "plugins\BesDownload"
 if ([string]::IsNullOrWhiteSpace($PackagePath)) {
-    $packScript = Join-Path $privateRoot "packaging\pack.ps1"
-    if (-not (Test-Path -LiteralPath $packScript -PathType Leaf)) {
-        throw "Private BES build is unavailable. Supply -BesPluginPackage <private.dcpack>, or explicitly use -WithoutBesPlugin for a public build."
-    }
-    # The private packer owns only these known local artifact directories.
-    Write-Host "Building private BES runtime package..."
-    & $packScript -Configuration $Configuration | Out-Host
     $manifest = Get-Content -LiteralPath (Join-Path $privateRoot "src\BesDownload.Plugin\plugin.manifest.json") -Raw | ConvertFrom-Json
     $PackagePath = Join-Path $privateRoot "artifacts\internal.ducom.bes-download-$($manifest.version).dcpack"
+    if (Test-Path -LiteralPath $PackagePath -PathType Leaf) {
+        # Reuse the packaged runtime archive when it already matches the manifest version.
+        Write-Host "Using existing BES runtime package: $PackagePath"
+    } else {
+        $packScript = Join-Path $privateRoot "packaging\pack.ps1"
+        if (-not (Test-Path -LiteralPath $packScript -PathType Leaf)) {
+            throw "Private BES build is unavailable. Supply -BesPluginPackage <private.dcpack>, or explicitly use -WithoutBesPlugin for a public build."
+        }
+        # The private packer owns only these known local artifact directories.
+        Write-Host "Building private BES runtime package..."
+        & $packScript -Configuration $Configuration | Out-Host
+        if (-not (Test-Path -LiteralPath $PackagePath -PathType Leaf)) {
+            throw "pack.ps1 did not produce the expected package: $PackagePath"
+        }
+    }
 }
 $PackagePath = (Resolve-Path -LiteralPath $PackagePath).Path
 Add-Type -AssemblyName System.IO.Compression.FileSystem

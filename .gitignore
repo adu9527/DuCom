@@ -61,8 +61,10 @@ dlldata.c
 BenchmarkDotNet.Artifacts/
 
 # DuCom runtime and generated performance output
-# Private BES plugin sources and packages stay local.
-/DuCom/plugins/BesDownload/
+# Private BES plugin sources, packages and vendor tools stay local.
+/DuCom/plugins/
+/Doc/BES_DldProductLine_VS1.71.4/
+/Doc/dldtool_vs1.0.3.2/
 /DuCom/**/*.db
 /DuCom/**/*.db-shm
 /DuCom/**/*.db-wal
