@@ -97,7 +97,20 @@ public partial class MainViewModel
         }
 
         e.Cancel = true;
-        if (!await SerialParameters.FlushAsync())
+        bool flushed;
+        try
+        {
+            flushed = await SerialParameters.FlushAsync();
+        }
+        catch (Exception exception)
+        {
+            // Keep the window open instead of letting the exception escape an async void
+            // Closing handler: that would shut down the entire host right after a close.
+            Program.DiagnosticLog?.Warning("Serial parameters flush failed while closing the settings window.", exception);
+            return;
+        }
+
+        if (!flushed)
         {
             return;
         }

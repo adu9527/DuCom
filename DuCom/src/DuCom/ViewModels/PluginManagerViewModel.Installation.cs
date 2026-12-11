@@ -150,19 +150,15 @@ public partial class PluginManagerViewModel
             return;
         }
 
-        if (row.Source == "BuiltIn")
-        {
-            ThemedMessageDialog.Show(
-                Application.Current?.MainWindow,
-                Resource("Plugins.Uninstall.BuiltIn"),
-                Resource("Plugins.Uninstall.Title"),
-                ThemedMessageDialogKind.Information);
-            return;
-        }
-
+        // An embedded external plugin (the private BES runtime) is only "built in" because it
+        // was packed into the executable; uninstalling it also records the removal so the next
+        // launch does not materialize it again. Official built-ins never reach this command.
+        string confirmation = string.Format(
+            Resource(row.IsBuiltIn ? "Plugins.Uninstall.ConfirmEmbedded" : "Plugins.Uninstall.Confirm"),
+            row.Id);
         if (!ThemedMessageDialog.Confirm(
                 Application.Current?.MainWindow,
-                string.Format(Resource("Plugins.Uninstall.Confirm"), row.Id),
+                confirmation,
                 Resource("Plugins.Uninstall.Title"),
                 "Dialog.Uninstall",
                 "Dialog.Cancel"))
@@ -174,13 +170,57 @@ public partial class PluginManagerViewModel
         {
             IsChangingState = true;
             await system.Service.UninstallAsync(row.Id);
-            OperationMessage = Resource("Plugins.Uninstall.Completed");
+            // Host-side persisted state (remembered path grants) lives outside the registry.
+            system.ForgetPluginState(row.Id);
+            OperationMessage = Resource(row.IsBuiltIn
+                ? "Plugins.Uninstall.CompletedEmbedded"
+                : "Plugins.Uninstall.Completed");
         }
         catch (Exception exception)
         {
             Program.DiagnosticLog?.Error("Plugin uninstall failed; package and data were retained where possible.", exception);
             ThemedMessageDialog.Show(Application.Current?.MainWindow, exception.Message,
                 Resource("Plugins.Uninstall.Title"), ThemedMessageDialogKind.Error);
+        }
+        finally
+        {
+            IsChangingState = false;
+        }
+
+        RefreshPlugins();
+    }
+
+    [RelayCommand]
+    private async Task RestoreEmbeddedPluginsAsync()
+    {
+        if (_mainViewModel.PluginSystem is not { } system)
+        {
+            return;
+        }
+
+        if (!ThemedMessageDialog.Confirm(
+                Application.Current?.MainWindow,
+                Resource("Plugins.RestoreEmbedded.Confirm"),
+                Resource("Plugins.RestoreEmbedded.Title"),
+                "Dialog.RestoreEmbedded",
+                "Dialog.Cancel"))
+        {
+            return;
+        }
+
+        try
+        {
+            IsChangingState = true;
+            int restored = await system.Service.RestoreRemovedFactoryPluginsAsync();
+            OperationMessage = restored > 0
+                ? string.Format(Resource("Plugins.RestoreEmbedded.Completed"), restored)
+                : Resource("Plugins.RestoreEmbedded.None");
+        }
+        catch (Exception exception)
+        {
+            Program.DiagnosticLog?.Error("Restoring embedded plugins failed.", exception);
+            ThemedMessageDialog.Show(Application.Current?.MainWindow, exception.Message,
+                Resource("Plugins.RestoreEmbedded.Title"), ThemedMessageDialogKind.Error);
         }
         finally
         {

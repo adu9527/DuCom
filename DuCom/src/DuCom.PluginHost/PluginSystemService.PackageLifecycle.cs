@@ -37,6 +37,9 @@ public sealed partial class PluginSystemService
                 // treat an intentionally empty approved set as an uninitialized record.
                 ApprovedPermissions = entry.InstalledVersions.Count == 0 ? [.. result.Manifest.Permissions] : entry.ApprovedPermissions,
                 };
+                // A real package now occupies the slot, so an "uninstalled embedded plugin"
+                // marker must stop blocking materialization for this id.
+                data.RemovedFactoryPlugins.RemoveAll(id => string.Equals(id, result.Manifest.Id, StringComparison.Ordinal));
             });
             Changed?.Invoke();
         }
@@ -255,6 +258,7 @@ public sealed partial class PluginSystemService
         {
             return;
         }
+
         lock (_controllers)
         {
             if (_controllers.TryGetValue(pluginId, out PluginRuntimeController? controller)
@@ -268,19 +272,95 @@ public sealed partial class PluginSystemService
             {
                 throw new InvalidOperationException("Plugin exit has not been confirmed; package retained.");
             }
-
-            foreach (InstalledVersionRecord version in entry.InstalledVersions)
-            {
-                if (Directory.Exists(version.Path))
-                {
-                    Directory.Delete(version.Path, recursive: true);
-                }
-            }
-            _registry.Mutate(data => { data.Plugins.Remove(pluginId); });
-            _controllers.Remove(pluginId);
-            _startupRejections.TryRemove(pluginId, out _);
         }
+
+        // An embedded external pack (BES and friends) would be extracted again on the next
+        // launch, so the removal itself has to be remembered. Official factory plugins never
+        // reach this point: ThrowIfBuiltIn rejects them above.
+        bool embeddedPack = entry.BuiltIn;
+        DeletePluginFiles(pluginId, entry);
+        _registry.Mutate(data =>
+        {
+            data.Plugins.Remove(pluginId);
+            data.PendingNotices.RemoveAll(notice => string.Equals(notice.PluginId, pluginId, StringComparison.Ordinal));
+            if (embeddedPack && !data.RemovedFactoryPlugins.Contains(pluginId, StringComparer.Ordinal))
+            {
+                data.RemovedFactoryPlugins.Add(pluginId);
+            }
+        });
+        lock (_controllers)
+        {
+            _controllers.Remove(pluginId);
+        }
+        _startupRejections.TryRemove(pluginId, out _);
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Removes everything the plugin owns on disk: package versions, private storage,
+    /// per-activation scratch/output/snapshot folders, installer temp and its diagnostics
+    /// log. Deletion is best effort — a file still held by another process is logged and
+    /// skipped, because leaving the registry entry behind would resurrect a half-uninstalled
+    /// plugin on the next launch.
+    /// </summary>
+    private void DeletePluginFiles(string pluginId, PluginRegistryEntry entry)
+    {
+        if (!IsPluginIdPathSegment(pluginId))
+        {
+            ProgramLog?.Invoke($"Refusing to delete plugin files for an unexpected plugin id '{pluginId}'.");
+            return;
+        }
+
+        foreach (InstalledVersionRecord version in entry.InstalledVersions)
+        {
+            TryDeleteDirectory(version.Path);
+        }
+
+        TryDeleteDirectory(Path.Combine(_paths.InstalledRoot, pluginId));
+        TryDeleteDirectory(Path.Combine(_paths.StorageRoot, pluginId));
+        TryDeleteDirectory(Path.Combine(_paths.TempRoot, "WorkerScratch", pluginId));
+        TryDeleteDirectory(Path.Combine(_paths.TempRoot, "HostOutput", pluginId));
+        TryDeleteDirectory(Path.Combine(_paths.TempRoot, "HostSnapshots", pluginId));
+        // The installer keeps its own scratch root per id; older layouts also used Temp/<id>.
+        TryDeleteDirectory(_installer.GetTempRoot(pluginId));
+        TryDeleteDirectory(Path.Combine(_paths.TempRoot, pluginId));
+        TryDeleteFile(_paths.GetDiagnosticsFilePath(pluginId));
+    }
+
+    private static bool IsPluginIdPathSegment(string pluginId) =>
+        pluginId.Length > 0
+        && pluginId is not "." and not ".."
+        && pluginId.IndexOfAny(['\\', '/', ':']) < 0
+        && string.Equals(Path.GetFileName(pluginId), pluginId, StringComparison.Ordinal);
+
+    private void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ProgramLog?.Invoke($"Could not remove plugin data '{path}': {exception.Message}");
+        }
+    }
+
+    private void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ProgramLog?.Invoke($"Could not remove plugin file '{path}': {exception.Message}");
+        }
     }
 
     private void EnsurePluginExitConfirmed(string pluginId)
@@ -302,10 +382,14 @@ public sealed partial class PluginSystemService
         }
     }
 
-    private void ThrowIfBuiltIn(string pluginId)
+    private static void ThrowIfBuiltIn(string pluginId)
     {
-        if (FactoryIds.Contains(pluginId, StringComparer.Ordinal)
-            || (_registry.Current.Plugins.TryGetValue(pluginId, out PluginRegistryEntry? entry) && entry.BuiltIn))
-            throw new InvalidOperationException("Built-in plugins cannot be uninstalled.");
+        // Only the official factory plugins are protected. A private/external plugin that was
+        // packed into this executable (the BES runtime, for example) is flagged BuiltIn by
+        // materialization but is still a normal uninstallable plugin.
+        if (FactoryIds.Contains(pluginId, StringComparer.Ordinal))
+        {
+            throw new InvalidOperationException("Built-in plugins ship with the app and cannot be uninstalled or replaced.");
+        }
     }
 }

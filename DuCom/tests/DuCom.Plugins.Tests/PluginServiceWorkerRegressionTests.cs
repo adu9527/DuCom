@@ -22,7 +22,7 @@ public sealed class PluginServiceWorkerRegressionTests
     }
 
     [HostBuildFact]
-    public async Task AsyncUninstallWaitsForWorkerExitAndPreservesStorage()
+    public async Task AsyncUninstallWaitsForWorkerExitAndDeletesStorage()
     {
         await using BedHarness harness = BedHarness.Create("uninstall-regression");
         var entry = harness.InstallBed("ok");
@@ -33,7 +33,8 @@ public sealed class PluginServiceWorkerRegressionTests
         Assert.Throws<InvalidOperationException>(() => harness.Service.Uninstall(entry.Id));
         await harness.Service.UninstallAsync(entry.Id);
         Assert.True(process.HasExited);
-        Assert.Contains("marker", harness.ReadPluginStorage(entry.Id));
+        // An explicit uninstall also clears the plugin's private storage, not just the package.
+        Assert.Equal(string.Empty, harness.ReadPluginStorage(entry.Id));
         Assert.False(Directory.Exists(entry.InstalledVersions.Single().Path));
         Assert.Null(harness.Service.GetOrCreateController(entry.Id));
         Assert.False(await harness.Service.StartRegisteredAsync(entry.Id));

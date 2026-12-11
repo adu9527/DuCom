@@ -496,6 +496,10 @@
                                             Command="{Binding PluginManager.DisableAllPluginsCommand}" Content="{DynamicResource Plugins.DisableAll}" />
                                     <Button Padding="8,4" FontSize="{DynamicResource Fs.Small}"
                                             Command="{Binding PluginManager.RefreshPluginsCommand}" Content="{DynamicResource Plugins.Refresh}" />
+                                    <Button Margin="8,0,0,0" Padding="8,4" FontSize="{DynamicResource Fs.Small}"
+                                            Command="{Binding PluginManager.RestoreEmbeddedPluginsCommand}"
+                                            Content="{DynamicResource Plugins.RestoreEmbedded}"
+                                            Visibility="{Binding PluginManager.HasRemovedEmbeddedPlugins, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                 </WrapPanel>
                             </Grid>
                             <local:PluginManagerControl Grid.Row="1"

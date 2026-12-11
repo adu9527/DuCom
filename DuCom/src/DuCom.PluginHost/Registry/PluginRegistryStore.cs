@@ -120,6 +120,11 @@ public sealed record PluginRegistryData
     [JsonPropertyName("plugins")] public Dictionary<string, PluginRegistryEntry> Plugins { get; init; } = new(StringComparer.Ordinal);
     [JsonPropertyName("safeStartAllPlugins")] public bool SafeStartAllPlugins { get; init; }
     [JsonPropertyName("pendingNotices")] public List<PendingNoticeRecord> PendingNotices { get; init; } = [];
+    /// <summary>
+    /// Factory plugin ids the user deliberately uninstalled. Embedded packs are otherwise
+    /// re-materialized on every launch, which would silently undo an uninstall.
+    /// </summary>
+    [JsonPropertyName("removedFactoryPlugins")] public List<string> RemovedFactoryPlugins { get; init; } = [];
     [JsonPropertyName("currentHostRunId")] public string CurrentHostRunId { get; init; } = string.Empty;
 }
 
@@ -160,6 +165,13 @@ public sealed class PluginRegistryStore
                 {
                     string json = File.ReadAllText(_path);
                     loaded = System.Text.Json.JsonSerializer.Deserialize<PluginRegistryData>(json, PluginWire.JsonOptions);
+                    // Registries written before "removedFactoryPlugins" existed deserialize it as
+                    // null; that means "nothing was uninstalled", not a corrupt file.
+                    if (loaded is not null && loaded.RemovedFactoryPlugins is null)
+                    {
+                        loaded = loaded with { RemovedFactoryPlugins = [] };
+                    }
+
                     if (loaded is null || loaded.SchemaVersion != PluginRegistryData.CurrentSchemaVersion
                         || loaded.Plugins is null || loaded.PendingNotices is null
                         || loaded.Plugins.Any(pair => pair.Value is null || pair.Key != pair.Value.Id

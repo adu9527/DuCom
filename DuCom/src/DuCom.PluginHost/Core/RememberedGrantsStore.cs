@@ -95,6 +95,19 @@ public sealed class RememberedGrantsStore
         }
     }
 
+    /// <summary>Drops every remembered path for one plugin, e.g. when it is uninstalled.</summary>
+    public void Forget(string pluginId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(pluginId);
+        lock (_gate)
+        {
+            if (_data.Grants.Remove(pluginId))
+            {
+                Save();
+            }
+        }
+    }
+
     public IReadOnlyList<string> Get(string pluginId)
     {
         lock (_gate)

@@ -38,7 +38,11 @@ public partial class PluginManagerViewModel
     public bool CanToggle => IsRowSelected && !IsChangingState
         && SelectedPlugin?.State is not (PluginRuntimeState.Starting or PluginRuntimeState.Activating or PluginRuntimeState.Stopping);
 
-    public bool CanUninstall => CanToggle && SelectedPlugin?.IsBuiltIn == false;
+    public bool CanUninstall => CanToggle && SelectedPlugin?.CanUninstall == true;
+
+    /// <summary>True when an embedded plugin was uninstalled and can be restored from the exe.</summary>
+    public bool HasRemovedEmbeddedPlugins =>
+        _mainViewModel.PluginSystem?.Service.RemovedFactoryPlugins.Count > 0;
 
     public string ToggleLabel => Resource(IsChangingState ? "Plugins.Working"
         : SelectedPlugin?.State is PluginRuntimeState.Active or PluginRuntimeState.Activating

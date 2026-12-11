@@ -32,7 +32,16 @@ public partial class CommandGroupsWindow : FluentWindow, IAsyncDisposable
     private async void OnClosed(object? sender, EventArgs e)
     {
         Closed -= OnClosed;
-        await DisposeAsync();
+        try
+        {
+            await DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            // Disposal persists pending edits; a disk/permission failure here used to escape
+            // as an unhandled dispatcher exception and terminate the whole host.
+            Program.DiagnosticLog?.Warning("Command groups window cleanup failed while closing.", exception);
+        }
     }
 
     public async ValueTask DisposeAsync()

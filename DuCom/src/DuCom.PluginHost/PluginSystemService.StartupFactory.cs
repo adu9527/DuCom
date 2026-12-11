@@ -6,6 +6,10 @@ namespace DuCom.PluginHost;
 
 public sealed partial class PluginSystemService
 {
+    // Embedded packs are the only install source for factory plugins, so restoring an
+    // uninstalled built-in reuses the same definitions used at startup.
+    private IReadOnlyList<FactoryPackDefinition> _factoryPacks = [];
+
     public async Task InitializeAsync(IReadOnlyList<FactoryPackDefinition> factoryPacks)
     {
         if (_initialized)
@@ -14,12 +18,21 @@ public sealed partial class PluginSystemService
         }
 
         _initialized = true;
+        _factoryPacks = factoryPacks;
         _registry.Load();
         _budget.Start();
         PruneLegacyFactoryBackups();
 
+        HashSet<string> removedFactoryPlugins = new(_registry.Current.RemovedFactoryPlugins, StringComparer.Ordinal);
         foreach (FactoryPackDefinition pack in factoryPacks)
         {
+            if (removedFactoryPlugins.Contains(pack.PluginId))
+            {
+                // Re-extracting here would silently undo the user's uninstall.
+                ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' is uninstalled; skipping materialization.");
+                continue;
+            }
+
             MaterializeFactoryPack(pack);
             SelectUpdatedFactoryPack(pack);
             PruneSupersededFactoryVersions(pack);
@@ -56,6 +69,52 @@ public sealed partial class PluginSystemService
 
         await ConsumePendingNoticesAsync().ConfigureAwait(false);
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Re-installs factory packs the user uninstalled, using the embedded content of this
+    /// host. Ids that already have a package are left alone, so a user-supplied dcpack that
+    /// reuses a built-in id is never replaced silently.
+    /// </summary>
+    public async Task<int> RestoreRemovedFactoryPluginsAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            HashSet<string> removed = new(_registry.Current.RemovedFactoryPlugins, StringComparer.Ordinal);
+            if (removed.Count == 0)
+            {
+                return 0;
+            }
+
+            List<FactoryPackDefinition> restorable = [.. _factoryPacks.Where(pack =>
+                removed.Contains(pack.PluginId) && !_registry.Current.Plugins.ContainsKey(pack.PluginId))];
+            if (restorable.Count == 0)
+            {
+                return 0;
+            }
+
+            HashSet<string> restoredIds = new(restorable.Select(pack => pack.PluginId), StringComparer.Ordinal);
+            _registry.Mutate(data => data with
+            {
+                RemovedFactoryPlugins = [.. data.RemovedFactoryPlugins.Where(id => !restoredIds.Contains(id))],
+            });
+
+            foreach (FactoryPackDefinition pack in restorable)
+            {
+                MaterializeFactoryPack(pack);
+                SelectUpdatedFactoryPack(pack);
+                PruneSupersededFactoryVersions(pack);
+                ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' restored from embedded content.");
+            }
+
+            Changed?.Invoke();
+            return restorable.Count;
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
     private void SelectUpdatedFactoryPack(FactoryPackDefinition pack)
@@ -232,9 +291,26 @@ public sealed partial class PluginSystemService
         }
     }
 
+    /// <summary>True when the selected version for this id came from a dcpack, not from us.</summary>
+    private bool HasUserInstalledPackage(string pluginId) =>
+        _registry.Current.Plugins.TryGetValue(pluginId, out PluginRegistryEntry? entry)
+        && entry.InstalledVersions.FirstOrDefault(version => version.Version == entry.SelectedVersion)
+            is { Source: not InstalledVersionRecord.SourceBuiltIn };
+
     private void MaterializeFactoryPack(FactoryPackDefinition pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
+
+        // A package the user installed for this id is authoritative. An embedded external pack
+        // (the private BES runtime) is only a convenience installer and must not replace a real
+        // dcpack install on the next launch. Official factory ids can never reach this state —
+        // installing over them is rejected — so their embedded copy stays the trust anchor.
+        if (HasUserInstalledPackage(pack.PluginId))
+        {
+            ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' skipped: a package installed by the user is selected.");
+            return;
+        }
+
         string targetDir = _installer.GetVersionDirectory(pack.PluginId, pack.Version);
         if (IsFactoryPackVerificationCurrent(pack, targetDir))
         {

@@ -29,13 +29,14 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         return service;
     }
 
-    private string Pack(string version, string[]? permissions = null)
+    private string Pack(string version, string[]? permissions = null, string? id = null)
     {
-        string stage = Path.Combine(_root, "stage-" + version);
+        string pluginId = id ?? Id;
+        string stage = Path.Combine(_root, $"stage-{pluginId}-{version}");
         Directory.CreateDirectory(stage);
         File.WriteAllText(Path.Combine(stage, "plugin.manifest.json"), $$"""
             {
-              "manifestVersion": 1, "id": "{{Id}}", "name": "Regression",
+              "manifestVersion": 1, "id": "{{pluginId}}", "name": "Regression",
               "version": "{{version}}", "protocolVersion": "1.0", "minHostVersion": "0.0.1",
               "entryAssembly": "Test.dll", "entryType": "Test.Plugin",
               "runtime": { "framework": "net10.0", "rid": "win-x64" },
@@ -43,7 +44,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
             }
             """);
         File.WriteAllText(Path.Combine(stage, "Test.dll"), "test fixture");
-        string path = Path.Combine(_root, version + ".dcpack");
+        string path = Path.Combine(_root, $"{pluginId}-{version}.dcpack");
         ZipFile.CreateFromDirectory(stage, path);
         return path;
     }
@@ -347,7 +348,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UninstallPreservesStorageAndEvictsController(bool asynchronous)
+    public async Task UninstallDeletesStorageAndEvictsController(bool asynchronous)
     {
         PluginSystemService service = Create();
         await service.InitializeAsync([]);
@@ -363,7 +364,8 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
             await service.UninstallAsync(Id);
         else
             service.Uninstall(Id);
-        Assert.Equal("user data", File.ReadAllText(storage));
+        // Uninstall is destructive by design: private data and configuration go with it.
+        Assert.False(File.Exists(storage));
         Assert.False(Directory.Exists(versionPath));
         Assert.False(service.Registry.Current.Plugins.ContainsKey(Id));
         Assert.Null(service.GetOrCreateController(Id));
@@ -418,38 +420,142 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task BuiltInPluginCannotBeUninstalled(bool asynchronous)
+    public async Task OfficialBuiltInPluginStillCannotBeUninstalled(bool asynchronous)
     {
-        await AssertBuiltInCannotBeUninstalled("com.ducom.timer", asynchronous);
-        await AssertBuiltInCannotBeUninstalled("internal.ducom.bes-download", asynchronous);
-    }
-
-    private async Task AssertBuiltInCannotBeUninstalled(string builtInId, bool asynchronous)
-    {
+        const string builtInId = "com.ducom.audio";
         PluginSystemService service = Create();
-        string stage = Path.Combine(_root, "built-in-stage");
-        Directory.CreateDirectory(stage);
-        File.WriteAllText(Path.Combine(stage, "plugin.manifest.json"), "{}");
-        FactoryPackDefinition factory = new()
-        {
-            PluginId = builtInId,
-            Version = "1.0.0",
-            Files = [new FactoryPackFile("plugin.manifest.json", () => File.ReadAllBytes(Path.Combine(stage, "plugin.manifest.json")))],
-        };
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.InitializeAsync([factory]));
+        await service.InitializeAsync([FactoryPack(builtInId)]);
+        string versionPath = service.Registry.Current.Plugins[builtInId].InstalledVersions.Single().Path;
 
-        service.Registry.Mutate(data => data.Plugins[builtInId] = new PluginRegistryEntry
-        {
-            Id = builtInId,
-            BuiltIn = true,
-            InstalledVersions = [new InstalledVersionRecord { Version = "1.0.0", Path = stage, Source = InstalledVersionRecord.SourceBuiltIn }],
-        });
         if (asynchronous)
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.UninstallAsync(builtInId));
         else
             Assert.Throws<InvalidOperationException>(() => service.Uninstall(builtInId));
-        Assert.True(Directory.Exists(stage));
+
+        Assert.True(service.Registry.Current.Plugins.ContainsKey(builtInId));
+        Assert.True(Directory.Exists(versionPath));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmbeddedExternalPluginCanBeUninstalledAndStaysRemovedAfterRestart(bool asynchronous)
+    {
+        // The private BES runtime is an external plugin that is only packed into the exe; it
+        // is flagged BuiltIn by materialization but must uninstall like any dcpack plugin.
+        const string embeddedId = "internal.ducom.bes-download";
+        PluginSystemService service = Create();
+        await service.InitializeAsync([FactoryPack(embeddedId)]);
+        Assert.True(service.Registry.Current.Plugins[embeddedId].BuiltIn);
+        string versionPath = service.Registry.Current.Plugins[embeddedId].InstalledVersions.Single().Path;
+
+        if (asynchronous)
+            await service.UninstallAsync(embeddedId);
+        else
+            service.Uninstall(embeddedId);
+
+        Assert.False(service.Registry.Current.Plugins.ContainsKey(embeddedId));
+        Assert.Contains(embeddedId, service.Registry.Current.RemovedFactoryPlugins, StringComparer.Ordinal);
+        Assert.False(Directory.Exists(versionPath));
+
+        // The embedded pack must not resurrect an uninstalled plugin on the next launch.
+        PluginSystemService restart = Create();
+        await restart.InitializeAsync([FactoryPack(embeddedId)]);
+        Assert.False(restart.Registry.Current.Plugins.ContainsKey(embeddedId));
+        Assert.False(Directory.Exists(versionPath));
+    }
+
+    [Fact]
+    public async Task UninstallDeletesPluginDataCacheAndDiagnostics()
+    {
+        PluginSystemService service = Create();
+        await service.InitializeAsync([]);
+        Assert.True(service.InstallPack(Pack("1.0.0")).Accepted);
+        string versionPath = service.Registry.Current.Plugins[Id].InstalledVersions.Single().Path;
+
+        string storage = Path.Combine(_root, "Data", Id);
+        string scratch = Path.Combine(_root, "Temp", "WorkerScratch", Id, "activation");
+        string output = Path.Combine(_root, "Temp", "HostOutput", Id, "activation");
+        string snapshots = Path.Combine(_root, "Temp", "HostSnapshots", Id, "activation");
+        string installerTemp = Path.Combine(_root, "Temp", Id);
+        foreach (string directory in new[] { storage, scratch, output, snapshots, installerTemp })
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "cached-state.bin"), "cached");
+        }
+
+        string diagnostics = Path.Combine(_root, "Diag", Id + ".log");
+        Directory.CreateDirectory(Path.GetDirectoryName(diagnostics)!);
+        File.WriteAllText(diagnostics, "diagnostics");
+
+        await service.UninstallAsync(Id);
+
+        Assert.False(Directory.Exists(versionPath));
+        Assert.False(Directory.Exists(Path.Combine(_root, "Installed", Id)));
+        foreach (string directory in new[] { storage, scratch, output, snapshots, installerTemp })
+        {
+            Assert.False(Directory.Exists(directory));
+        }
+
+        Assert.False(File.Exists(diagnostics));
+        Assert.False(service.Registry.Current.Plugins.ContainsKey(Id));
+    }
+
+    [Fact]
+    public async Task RestoreReinstallsAnUninstalledEmbeddedPlugin()
+    {
+        const string embeddedId = "internal.ducom.bes-download";
+        PluginSystemService service = Create();
+        await service.InitializeAsync([FactoryPack(embeddedId)]);
+        await service.UninstallAsync(embeddedId);
+        Assert.Contains(embeddedId, service.Registry.Current.RemovedFactoryPlugins, StringComparer.Ordinal);
+
+        int restored = await service.RestoreRemovedFactoryPluginsAsync();
+
+        Assert.Equal(1, restored);
+        Assert.True(service.Registry.Current.Plugins.ContainsKey(embeddedId));
+        Assert.Empty(service.Registry.Current.RemovedFactoryPlugins);
+        Assert.True(Directory.Exists(Path.Combine(_root, "Installed", embeddedId, "1.0.0")));
+    }
+
+    [Fact]
+    public async Task UserInstalledPackageSurvivesTheEmbeddedCopyOnRestart()
+    {
+        const string embeddedId = "internal.ducom.bes-download";
+        PluginSystemService service = Create();
+        await service.InitializeAsync([FactoryPack(embeddedId)]);
+        await service.UninstallAsync(embeddedId);
+        Assert.True(service.InstallPack(Pack("1.0.0", id: embeddedId)).Accepted);
+        string installed = service.Registry.Current.Plugins[embeddedId].InstalledVersions.Single().Path;
+        string marker = Path.Combine(installed, "user-marker.txt");
+        File.WriteAllText(marker, "keep");
+
+        // The embedded pack must not replace a package the user installed for the same id.
+        PluginSystemService restart = Create();
+        await restart.InitializeAsync([FactoryPack(embeddedId)]);
+
+        Assert.True(File.Exists(marker));
+        Assert.Equal(InstalledVersionRecord.SourceDcPack, restart.Registry.Current.Plugins[embeddedId].InstalledVersions.Single().Source);
+    }
+
+    private static FactoryPackDefinition FactoryPack(string id, string version = "1.0.0") => new()
+    {
+        PluginId = id,
+        Version = version,
+        Files =
+        [
+            new FactoryPackFile("plugin.manifest.json", () => System.Text.Encoding.UTF8.GetBytes($$"""
+                {
+                  "manifestVersion": 1, "id": "{{id}}", "name": "Factory fixture",
+                  "version": "{{version}}", "protocolVersion": "1.0", "minHostVersion": "0.0.1",
+                  "entryAssembly": "Test.dll", "entryType": "Test.Plugin",
+                  "runtime": { "framework": "net10.0", "rid": "win-x64" },
+                  "capabilities": ["menu"], "permissions": []
+                }
+                """)),
+            new FactoryPackFile("Test.dll", () => System.Text.Encoding.UTF8.GetBytes("factory-body")),
+        ],
+    };
 
     [Theory]
     [InlineData(false)]

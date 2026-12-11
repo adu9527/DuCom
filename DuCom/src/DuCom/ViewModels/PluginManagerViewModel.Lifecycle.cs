@@ -51,6 +51,7 @@ public partial class PluginManagerViewModel
         OnPropertyChanged(nameof(HasPendingUpdates));
         OnPropertyChanged(nameof(InstalledDirectory));
         OnPropertyChanged(nameof(SafeStartAllPlugins));
+        OnPropertyChanged(nameof(HasRemovedEmbeddedPlugins));
     }
 
     [RelayCommand]

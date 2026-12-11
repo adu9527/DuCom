@@ -64,6 +64,12 @@ public sealed class PluginSystemHost : IAsyncDisposable
 
     public PluginSystemService Service => _service;
 
+    /// <summary>
+    /// Drops persisted host-side state that the plugin registry does not own. Uninstall uses
+    /// this so a later reinstall cannot silently reuse the old remembered path grants.
+    /// </summary>
+    public void ForgetPluginState(string pluginId) => _rememberedGrants.Forget(pluginId);
+
     public PluginUiDispatcher Ui { get; }
 
     public BackgroundImageHostService Background { get; }

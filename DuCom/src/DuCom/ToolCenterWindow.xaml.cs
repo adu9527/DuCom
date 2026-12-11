@@ -54,7 +54,16 @@ public partial class ToolCenterWindow : FluentWindow, IAsyncDisposable
     private async void OnClosed(object? sender, EventArgs e)
     {
         Closed -= OnClosed;
-        await DisposeAsync();
+        try
+        {
+            await DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            // An async void Closed handler rethrows on the dispatcher, which the host turns
+            // into a whole-application shutdown. Closing this window must never do that.
+            Program.DiagnosticLog?.Warning("Tool center window cleanup failed while closing.", exception);
+        }
     }
 
     public async ValueTask DisposeAsync()

@@ -55,6 +55,27 @@ if (-not (Test-Path -LiteralPath $portableExe)) {
     throw "Expected output was not found: $portableExe"
 }
 
+# A publish started from an elevated shell creates the exe owned by BUILTIN\Administrators.
+# The plugin sandbox adds a read ACE for each plugin's AppContainer SID to this executable at
+# worker startup, and that needs WRITE_DAC on the file. Normalize ownership back to the
+# invoking user, otherwise every plugin fails with
+# "Attempted to perform an unauthorized operation" while the app itself still starts.
+try {
+    $publishIdentity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $artifactAcl = Get-Acl -LiteralPath $portableExe
+    if ($artifactAcl.Owner -ne $publishIdentity) {
+        $artifactAcl.SetOwner([System.Security.Principal.NTAccount]::new($publishIdentity))
+        $artifactAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+            $publishIdentity,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            [System.Security.AccessControl.AccessControlType]::Allow))
+        Set-Acl -LiteralPath $portableExe -AclObject $artifactAcl
+        Write-Host "Artifact ownership normalized to $publishIdentity (required by the plugin sandbox)."
+    }
+} catch {
+    Write-Warning "Could not normalize artifact ownership for the plugin sandbox: $($_.Exception.Message)"
+}
+
 Write-Host ""
 Write-Host "Portable build created: $portableExe"
 if ($FrameworkDependent) {

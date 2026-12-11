@@ -20,7 +20,10 @@ public partial class AboutWindow : FluentWindow, IDisposable
     private void CheckUpdates_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         DuCom.Services.Updates.UpdateFlow.EnsureDownloadPromptSubscription();
-        UpdateWindow.Show(this);
+        // The update window must outlive this dialog. An owned window is destroyed together
+        // with its owner, so owning it to About meant closing About also killed the update
+        // window. Own it to the main window instead and keep it independent of this dialog.
+        UpdateWindow.Show(System.Windows.Application.Current?.MainWindow);
     }
 
     private void GitHub_Click(object sender, System.Windows.RoutedEventArgs e) =>

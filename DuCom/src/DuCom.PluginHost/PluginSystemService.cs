@@ -75,6 +75,13 @@ public sealed record PluginManagerRow
 
     public bool IsBuiltIn => string.Equals(Source, "BuiltIn", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Official factory plugins ship with the product and cannot be removed. A private/external
+    /// plugin that was packed into the executable (the BES runtime) is flagged BuiltIn by
+    /// materialization but stays uninstallable, like any plugin installed from a dcpack.
+    /// </summary>
+    public bool CanUninstall => !PluginSystemService.FactoryIds.Contains(Id, StringComparer.Ordinal);
+
     public string Description => Id switch
     {
         "com.ducom.background-image" => "在 DuCom 主窗口底层显示自定义图片，支持单图和目录轮播。",
@@ -173,6 +180,9 @@ public sealed partial class PluginSystemService : IAsyncDisposable
     public PluginHostPaths Paths => _paths;
 
     public string DiagnosticsRoot => _paths.DiagnosticsRoot;
+
+    /// <summary>Built-in plugin ids the user uninstalled; they are not materialized on startup.</summary>
+    public IReadOnlyList<string> RemovedFactoryPlugins => _registry.Current.RemovedFactoryPlugins;
 
     public bool SafeStartAllPlugins
     {
