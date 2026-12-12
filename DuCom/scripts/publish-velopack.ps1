@@ -10,15 +10,23 @@
 param(
     [string]$Configuration = "Release",
     [string]$BesPluginPackage,
-    [switch]$WithoutBesPlugin
+    [switch]$WithoutBesPlugin,
+    [switch]$IsolatedInstallerTest,
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]*$')][string]$ArtifactSuffix
 )
 
 $ErrorActionPreference = "Stop"
 $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 $solutionRoot = Resolve-Path (Join-Path $scriptDirectory "..")
 $csproj = Join-Path $solutionRoot "src\DuCom\DuCom.csproj"
-$publishDirectory = Join-Path $solutionRoot "artifacts\velopack-publish"
-$outputDirectory = Join-Path $solutionRoot "artifacts\velopack-releases"
+$publishDirectory = Join-Path $solutionRoot $(if ($IsolatedInstallerTest) { "artifacts\velopack-test-publish" } else { "artifacts\velopack-publish" })
+$outputDirectory = Join-Path $solutionRoot $(if ($IsolatedInstallerTest) { "artifacts\velopack-test-releases" } else { "artifacts\velopack-releases" })
+if ($ArtifactSuffix) {
+    $publishDirectory += "-$ArtifactSuffix"
+    $outputDirectory += "-$ArtifactSuffix"
+}
+$packId = if ($IsolatedInstallerTest) { "DuCom.InstallerTest" } else { "DuCom" }
+$packTitle = if ($IsolatedInstallerTest) { "DuCom Installer Test" } else { "DuCom" }
 $setupWizardProject = Join-Path $solutionRoot "tools\DuCom.SetupWizard\DuCom.SetupWizard.csproj"
 $iconPath = Join-Path $solutionRoot "..\Image\DuCom_256x256.ico"
 
@@ -79,14 +87,32 @@ if (-not (Test-Path -LiteralPath $vpkTool)) {
 }
 
 if (Test-Path -LiteralPath $outputDirectory) {
-    Remove-Item -LiteralPath $outputDirectory -Recurse -Force
+    $archive = "$outputDirectory.previous-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+    Move-Item -LiteralPath $outputDirectory -Destination $archive
+}
+
+Write-Host "Building the installed uninstall wizard..."
+dotnet publish $setupWizardProject `
+    -c $Configuration `
+    -r win-x64 `
+    --self-contained true `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:EnableCompressionInSingleFile=true `
+    -p:DebugType=none `
+    -p:Version=$version `
+    -p:AssemblyName=DuCom.Uninstall `
+    "-p:DuComPackId=$packId" `
+    -o $publishDirectory
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $publishDirectory "DuCom.Uninstall.exe"))) {
+    throw "Uninstall wizard publish failed."
 }
 
 Write-Host "Packing with Velopack..."
 & $vpkTool pack `
-    --packId DuCom `
+    --packId $packId `
     --packVersion $packVersion `
-    --packTitle DuCom `
+    --packTitle $packTitle `
     --packAuthors "DuCom" `
     --packDir $publishDirectory `
     --mainExe DuCom.exe `
@@ -97,11 +123,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "vpk pack failed with exit code $LASTEXITCODE"
 }
 
-$velopackSetup = Join-Path $outputDirectory "DuCom-win-Setup.exe"
+$velopackSetup = Join-Path $outputDirectory "$packId-win-Setup.exe"
 if (-not (Test-Path -LiteralPath $velopackSetup)) {
     throw "Velopack setup engine was not created at $velopackSetup"
 }
-$setupEngine = Join-Path $outputDirectory "DuCom-win-Setup.engine.exe"
+$setupEngine = Join-Path $outputDirectory "$packId-win-Setup.engine.exe"
 Move-Item -LiteralPath $velopackSetup -Destination $setupEngine -Force
 
 Write-Host "Building guided Setup.exe..."
@@ -114,7 +140,9 @@ dotnet publish $setupWizardProject `
     -p:EnableCompressionInSingleFile=true `
     -p:DebugType=none `
     -p:Version=$version `
-    -p:InstallerEnginePath=$setupEngine `
+    "-p:DuComPackId=$packId" `
+    "-p:AssemblyName=$packId-win-Setup" `
+    "-p:InstallerEnginePath=$setupEngine" `
     -o $outputDirectory
 
 if ($LASTEXITCODE -ne 0) {

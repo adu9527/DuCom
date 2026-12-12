@@ -39,6 +39,7 @@ public static class Program
         }
 
         VelopackApp.Build().Run();
+        RefreshInstalledUninstallWizard();
         if (!TryAcquireSingleInstanceLock())
         {
             return 0;
@@ -79,6 +80,32 @@ public static class Program
                 ReleaseSingleInstanceLock();
                 ShutdownGuard.Complete();
             }
+        }
+    }
+
+    // Velopack writes its own uninstall entry during updates. Reapply the branded entry
+    // on normal installed launches, after the update engine has finished its registry work.
+    private static void RefreshInstalledUninstallWizard()
+    {
+        if (Services.Updates.BuildDistribution.Current != Services.Updates.DistributionKind.Installed) return;
+        try
+        {
+            string current = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            string wizard = Path.Combine(current, "DuCom.Uninstall.exe");
+            if (!string.Equals(Path.GetFileName(current), "current", StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(wizard) || Path.GetDirectoryName(current) is not { } root
+                || !File.Exists(Path.Combine(root, "Update.exe")) || File.Exists(Path.Combine(root, ".portable"))) return;
+            using Microsoft.Win32.RegistryKey? entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DuCom", writable: true);
+            if (entry?.GetValue("InstallLocation") is not string registered
+                || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(registered)), root, StringComparison.OrdinalIgnoreCase)) return;
+            string expected = $"\"{wizard}\" --uninstall";
+            if (!string.Equals(entry.GetValue("UninstallString") as string, expected, StringComparison.OrdinalIgnoreCase))
+                entry.SetValue("UninstallString", expected);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // The default Velopack entry remains valid; this must never affect application startup.
         }
     }
 

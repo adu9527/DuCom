@@ -4,11 +4,14 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>..\..\..\Image\DuCom_256x256.ico</ApplicationIcon>
-    <AssemblyName>DuCom-win-Setup</AssemblyName>
+    <AssemblyName Condition="'$(AssemblyName)' == ''">DuCom-win-Setup</AssemblyName>
     <RootNamespace>DuCom.SetupWizard</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <DuComPackId Condition="'$(DuComPackId)' == ''">DuCom</DuComPackId>
   </PropertyGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="DuComPackId" Value="$(DuComPackId)" />
     <EmbeddedResource Include="InstallerAgreement.txt" LogicalName="DuCom.SetupWizard.InstallerAgreement.txt" />
     <EmbeddedResource Include="$(InstallerEnginePath)" LogicalName="DuCom.SetupWizard.VelopackSetup.exe" Condition="'$(InstallerEnginePath)' != ''" />
   </ItemGroup>
