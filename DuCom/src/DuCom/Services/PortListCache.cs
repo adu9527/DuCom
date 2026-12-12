@@ -18,10 +18,7 @@ internal sealed class PortListCache
     private string? _lastSignature;
 
     public PortListCache()
-        : this(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DuCom",
-            "port-list-cache.json"))
+        : this(Path.Combine(AppSettingsService.DataDirectory, "port-list-cache.json"))
     {
     }
 

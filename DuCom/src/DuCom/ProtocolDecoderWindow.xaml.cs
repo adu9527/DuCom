@@ -106,7 +106,7 @@ public partial class ProtocolDecoderWindow : IDisposable
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         SaveFileDialog dialog = new() { Filter = "CSV (*.csv)|*.csv|JSON (*.json)|*.json|HEX (*.hex)|*.hex", FileName = "ducom-protocol-frames.csv" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         ProtocolFrame[] frames = _decoder.Snapshot().Frames.Frames.Select(item => item.Frame).ToArray();
         await Task.Run(() => Export(dialog.FileName, dialog.FilterIndex, frames));
     }

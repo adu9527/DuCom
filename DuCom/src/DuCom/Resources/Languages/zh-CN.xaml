@@ -750,7 +750,7 @@
     <system:String x:Key="Plugins.Install">安装插件包…</system:String>
     <system:String x:Key="Plugins.EnableAll">一键打开所有插件</system:String>
     <system:String x:Key="Plugins.DisableAll">一键关闭所有插件</system:String>
-    <system:String x:Key="Plugins.EnableAll.Completed">全部插件打开完成：成功 {0} 个，失败 {1} 个。</system:String>
+    <system:String x:Key="Plugins.EnableAll.Completed">批量打开结果：已在运行 {0} 个，新启动 {1} 个，因内存预算暂未启动 {2} 个，其他失败 {3} 个。</system:String>
     <system:String x:Key="Plugins.DisableAll.Completed">全部插件关闭完成：成功 {0} 个，失败 {1} 个。</system:String>
     <system:String x:Key="Plugins.Refresh">刷新</system:String>
     <system:String x:Key="Plugins.OpenFolder">打开插件目录</system:String>
@@ -789,6 +789,7 @@
     <system:String x:Key="Plugins.Stopwatch.ActionReset">重置</system:String>
     <system:String x:Key="Plugins.Stopwatch.PressKeys">按下按键…</system:String>
     <system:String x:Key="Plugins.StartFailed">插件未能启用，请查看失败原因与诊断日志。</system:String>
+    <system:String x:Key="Plugins.StartBudgetDeferred">内存预算不足，插件暂未启动。可停用其他插件后重试。</system:String>
     <system:String x:Key="Plugins.SafeStart.Blocked">当前已开启“禁用全部插件启动”，请先取消该选项，再启用插件。</system:String>
     <system:String x:Key="Plugins.State.Discovered">已发现</system:String>
     <system:String x:Key="Plugins.State.Validated">已验证</system:String>

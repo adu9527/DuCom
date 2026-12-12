@@ -11,7 +11,7 @@ public partial class CommandGroupsViewModel
     private void ExportSelectedCommandGroup()
     {
         Microsoft.Win32.SaveFileDialog dialog = new() { Filter = "DuCom command groups (*.json)|*.json", FileName = "command-group.json" };
-        if (dialog.ShowDialog() != true || FindGroup(SelectedCommandGroup?.GroupId) is not { } group)
+        if (dialog.ShowLoggedDialog() != true || FindGroup(SelectedCommandGroup?.GroupId) is not { } group)
         {
             return;
         }
@@ -32,7 +32,7 @@ public partial class CommandGroupsViewModel
     private void ImportCommandGroup()
     {
         Microsoft.Win32.OpenFileDialog dialog = new() { Filter = "DuCom command groups (*.json)|*.json|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }

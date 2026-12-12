@@ -53,6 +53,85 @@ public partial class App
         }
     }
 
+    private async void RunPluginEnableAllSmokeTest()
+    {
+        int exitCode = -13;
+        try
+        {
+            var system = _pluginSystemHost ?? throw new InvalidOperationException("Plugin host is unavailable.");
+            await (_pluginInitialization ?? throw new InvalidOperationException("Plugin initialization did not start."))
+                .WaitAsync(TimeSpan.FromSeconds(60));
+            string[] expected = [.. PluginHost.PluginSystemService.FactoryIds, system.Service.Budget.Configuration.BesPluginId];
+            var initial = system.Service.BuildManagerRows();
+            if (!system.Service.SafeStartAllPlugins || initial.Count != expected.Length || initial.Any(row => row.IsActive)
+                || !expected.All(id => initial.Any(row => row.Id == id)))
+                throw new InvalidOperationException("Expected a safe-start fixture with all eight embedded plugins stopped.");
+            system.Service.SafeStartAllPlugins = false;
+
+            MainViewModel model = _compositionRoot!.MainViewModel;
+            PluginManagerViewModel manager = model.PluginManager;
+            model.ShowPluginManagerCommand.Execute(null);
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+            SettingsWindow settings = Windows.OfType<SettingsWindow>().Single(window => window.IsVisible);
+            System.Windows.Controls.Button button = Descendants<System.Windows.Controls.Button>(settings)
+                .Single(item => ReferenceEquals(item.Command, manager.EnableAllPluginsCommand) && item.IsVisible);
+
+            async Task ClickEnableAllAsync(int alreadyActive, int started)
+            {
+                var command = manager.EnableAllPluginsCommand;
+                Task? previous = command.ExecutionTask;
+                var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+                ((System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)).Invoke();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (command.ExecutionTask is not { } execution || ReferenceEquals(previous, execution))
+                    throw new InvalidOperationException("The bound enable-all button did not execute its command.");
+                await execution.WaitAsync(TimeSpan.FromSeconds(90));
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                string expectedMessage = string.Format((string)FindResource("Plugins.EnableAll.Completed"), alreadyActive, started, 0, 0);
+                if (manager.OperationMessage != expectedMessage
+                    || !Descendants<TextBlock>(settings).Any(item => item.Text == expectedMessage))
+                    throw new InvalidOperationException($"Unexpected enable-all result: {manager.OperationMessage}");
+            }
+
+            await ClickEnableAllAsync(0, expected.Length);
+            await ClickEnableAllAsync(expected.Length, 0);
+            foreach (string id in new[] { "com.ducom.log-package", "com.ducom.production", "com.ducom.timer" })
+            {
+                var row = system.Service.BuildManagerRows().Single(item => item.Id == id);
+                await manager.OpenPluginCommand.ExecuteAsync(row).WaitAsync(TimeSpan.FromSeconds(15));
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                Window? window = id == "com.ducom.production"
+                    ? Windows.OfType<Services.Plugins.ProductionWindow>().SingleOrDefault()
+                    : Windows.OfType<Services.Plugins.PluginToolWindow>().SingleOrDefault(item => item.PluginId == id);
+                if (window?.IsVisible != true)
+                    throw new InvalidOperationException($"Plugin window was not shown: {id}.");
+                DiagnosticLog?.Information($"Plugin enable-all smoke verified window. PluginId={id}.");
+                window.Close();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+
+            await Task.Delay(2000);
+            var rows = system.Service.BuildManagerRows();
+            var sample = system.Service.Budget.LastSample ?? throw new InvalidOperationException("Memory sample is unavailable.");
+            if (!expected.All(id => rows.Any(row => row.Id == id && row.IsActive)
+                && sample.Workers.Any(worker => worker.PluginId == id)))
+                throw new InvalidOperationException($"Expected all workers still running. {string.Join(", ", rows.Select(row => $"{row.Id}={row.State}"))}");
+            DiagnosticLog?.Information($"Plugin enable-all smoke passed. Active={expected.Length}; StandardPrivateBytes={sample.StandardPluginBytes}; "
+                + $"BesPrivateBytes={sample.BesPluginBytes}; HostPrivateBytes={sample.HostPrivateBytes}; TotalPrivateBytes={sample.TotalPrivateBytes}.");
+            settings.Close();
+            exitCode = 0;
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLog?.Error("Plugin enable-all smoke failed.", exception);
+        }
+        finally
+        {
+            await PrepareShutdownAsync();
+            Shutdown(exitCode);
+        }
+    }
+
     private async void RunPluginUiSmokeTest(Window owner)
     {
         try

@@ -78,8 +78,20 @@ public partial class ProductionWindow : Window
     private async Task Invoke(string command, Dictionary<string, string>? values = null)
     {
         if (_dispatching) return; _dispatching = true; Enabled();
-        try { if (!await _invoke(command, values ?? [])) StatusText.Text = "插件不可用"; }
-        catch (Exception e) { StatusText.Text = e.Message; }
+        string contextAtDispatch = UiDiagnosticTrace.LastActionContext;
+        try
+        {
+            if (!await _invoke(command, values ?? []))
+            {
+                StatusText.Text = "插件不可用";
+                Program.DiagnosticLog?.Warning($"Production plugin command was not accepted. Command={command}; UiAtDispatch: {contextAtDispatch}");
+            }
+        }
+        catch (Exception e)
+        {
+            StatusText.Text = e.Message;
+            Program.DiagnosticLog?.Warning($"Production plugin command failed. Command={command}; UiAtDispatch: {contextAtDispatch}", e);
+        }
         finally { _dispatching = false; Enabled(); }
     }
     private void RefreshPorts()
@@ -161,7 +173,7 @@ public partial class ProductionWindow : Window
     {
         if (_left || _right) { StatusText.Text = "导入项目前请先断开串口"; return; }
         Microsoft.Win32.OpenFileDialog dialog = new() { Filter = "项目配置 (*.json)|*.json", CheckFileExists = true, Title = "导入项目配置" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         try
         {
             ProductionProfile profile = ProductionProfile.FromJson(File.ReadAllText(dialog.FileName));
@@ -180,7 +192,7 @@ public partial class ProductionWindow : Window
             FileName = "产测项目模版.json",
             Title = "导出公共项目模版",
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         try
         {
             // The public template is vendor-neutral: generic placeholders plus in-Notes
@@ -214,7 +226,7 @@ public partial class ProductionWindow : Window
             FileName = Path.GetFileName(_recordPath) + ".xlsx",
             Title = "导出产测记录",
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         try
         {
             // Column order follows the current profile's enabled commands, so the sheet

@@ -142,8 +142,20 @@ public sealed partial class AudioWindow : FluentWindow
         if (command == "generate" && ExportMp3.IsChecked != true && ExportSrt.IsChecked != true)
         { SetStatus("请至少勾选一种输出格式：MP3 或 SRT。", true); return; }
         if (command is "stop" or "sample" or "preview" or "generate") { _player.Stop(); _playing = false; UpdatePlayIcon(); }
-        try { if (!await _invoke(command, Values())) SetStatus("请求未能启动，请检查插件是否启用。", true); }
-        catch (Exception e) { SetStatus("操作失败：" + e.Message, true); }
+        string contextAtDispatch = UiDiagnosticTrace.LastActionContext;
+        try
+        {
+            if (!await _invoke(command, Values()))
+            {
+                SetStatus("请求未能启动，请检查插件是否启用。", true);
+                Program.DiagnosticLog?.Warning($"Audio plugin command was not accepted. Command={command}; UiAtDispatch: {contextAtDispatch}");
+            }
+        }
+        catch (Exception e)
+        {
+            SetStatus("操作失败：" + e.Message, true);
+            Program.DiagnosticLog?.Warning($"Audio plugin command failed. Command={command}; UiAtDispatch: {contextAtDispatch}", e);
+        }
     }
     private async void VoicePreview_Click(object sender, RoutedEventArgs e)
     {

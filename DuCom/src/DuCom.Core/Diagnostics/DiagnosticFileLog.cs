@@ -118,6 +118,11 @@ public sealed class DiagnosticFileLog : IDisposable
 
     public void Information(string message) => Write("INFO", message, null);
 
+    public bool TryInformationAt(string message, DateTimeOffset timestamp, int threadId) =>
+        Write("INFO", message, null, timestamp, threadId);
+
+    public bool TryWarning(string message) => Write("WARN", message, null);
+
     public void Warning(string message, Exception? exception = null) => Write("WARN", message, exception);
 
     public void Error(string message, Exception? exception = null) => Write("ERROR", message, exception);
@@ -133,13 +138,8 @@ public sealed class DiagnosticFileLog : IDisposable
         }
     }
 
-    private void Write(string level, string message, Exception? exception)
+    private bool Write(string level, string message, Exception? exception, DateTimeOffset? timestamp = null, int? threadId = null)
     {
-        if (_writer is null)
-        {
-            return;
-        }
-
         try
         {
             lock (_syncRoot)
@@ -147,26 +147,24 @@ public sealed class DiagnosticFileLog : IDisposable
                 RotateDuringWriteIfRequired();
                 if (_writer is null)
                 {
-                    return;
+                    return false;
                 }
 
-                _writer.Write(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture));
-                _writer.Write(" [");
-                _writer.Write(level);
-                _writer.Write("] [T");
-                _writer.Write(Environment.CurrentManagedThreadId.ToString(CultureInfo.InvariantCulture));
-                _writer.Write("] ");
-                _writer.WriteLine(message);
+                // AutoFlush is enabled; write the whole entry once rather than flushing each field.
+                _writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"{timestamp ?? DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} [{level}] [T{threadId ?? Environment.CurrentManagedThreadId}] {message}"));
 
                 if (exception is not null)
                 {
                     _writer.WriteLine(exception);
                 }
+                return true;
             }
         }
         catch
         {
             // Diagnostic logging must never become an application failure source.
+            return false;
         }
     }
 

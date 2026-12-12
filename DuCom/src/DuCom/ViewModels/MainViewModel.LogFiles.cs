@@ -37,7 +37,7 @@ public partial class MainViewModel
             Title = (string?)Application.Current.TryFindResource("Settings.SelectLogDirectory") ?? "Select log directory",
             InitialDirectory = Directory.Exists(LogDirectory) ? LogDirectory : null,
         };
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowLoggedDialog() == true)
         {
             LogDirectory = dialog.FolderName;
         }
@@ -51,7 +51,7 @@ public partial class MainViewModel
             Filter = "Text logs (*.txt)|*.txt|All files (*.*)|*.*",
             InitialDirectory = Directory.Exists(LogDirectory) ? LogDirectory : null,
         };
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowLoggedDialog() == true)
         {
             Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
         }
@@ -71,7 +71,7 @@ public partial class MainViewModel
             Filter = "Text logs (*.txt)|*.txt",
             FileName = $"{session.PortName}-visible.txt",
         };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }
@@ -94,7 +94,7 @@ public partial class MainViewModel
             Filter = "HEX text (*.txt)|*.txt",
             FileName = $"{session.PortName}-visible.hex.txt",
         };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }
@@ -122,7 +122,7 @@ public partial class MainViewModel
             Filter = "Binary (*.bin)|*.bin",
             FileName = $"{session.PortName}-visible.bin",
         };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }

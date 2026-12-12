@@ -56,7 +56,7 @@ public partial class ChecksumWindow : Window
     {
         if (!ViewModel.CanOpen) return;
         OpenFileDialog dialog = new() { Title = "打开固件", Filter = "固件文件 (*.bin;*.fw;*.ufw;*.prd;*.upd)|*.bin;*.fw;*.ufw;*.prd;*.upd|所有文件 (*.*)|*.*" };
-        if (dialog.ShowDialog(this) == true) await OpenFileAsync(dialog.FileName);
+        if (dialog.ShowLoggedDialog(this) == true) await OpenFileAsync(dialog.FileName);
     }
 
     private async void Copy_Click(object sender, RoutedEventArgs e)

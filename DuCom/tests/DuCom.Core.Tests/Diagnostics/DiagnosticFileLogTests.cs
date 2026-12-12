@@ -22,6 +22,21 @@ public sealed class DiagnosticFileLogTests
     }
 
     [Fact]
+    public void QueuedWriteKeepsEventTimeAndThreadAndReportsUnavailableWriter()
+    {
+        using TemporaryDirectory directory = new();
+        using DiagnosticFileLog log = new(directory.Path);
+        DateTimeOffset eventTime = new(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8));
+
+        Assert.True(log.TryInformationAt("Queued event.", eventTime, 42));
+        Assert.Contains("2026-01-02 03:04:05.000 +08:00 [INFO] [T42] Queued event.", ReadShared(log.FilePath));
+
+        log.Dispose();
+        Assert.False(log.TryInformationAt("Not written.", eventTime, 42));
+        Assert.False(log.TryWarning("Not written."));
+    }
+
+    [Fact]
     public void RotatesOversizedFileAndRetainsConfiguredCount()
     {
         using TemporaryDirectory directory = new();

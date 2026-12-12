@@ -12,6 +12,52 @@ public sealed class BudgetGovernorSamplingTests
             pid => new BudgetGovernor.ProcessMemorySnapshot(memory.GetValueOrDefault(pid, 100_000_000), 1));
 
     [Fact]
+    public void DefaultBudgetsOnlyRaiseTheStandardSharedPool()
+    {
+        BudgetGovernorConfig config = new();
+        Assert.Equal(450_000_000, config.StandardPluginPoolBytes);
+        Assert.Equal(250_000_000, config.PerPluginQuotaBytes);
+        Assert.Equal(200_000_000, config.BesPluginQuotaBytes);
+        Assert.Equal(80_000_000, config.ActivationReserveBytes);
+        Assert.Equal(800_000_000, config.HostBudgetBytes);
+        Assert.Equal(1_000_000_000, config.WarningThresholdBytes);
+        Assert.Equal(1_250_000_000, config.TotalBudgetBytes);
+    }
+
+    [Fact]
+    public void OrdinaryAdmissionKeepsReserveAndBesStaysIndependent()
+    {
+        Dictionary<int, long> memory = new() { [10] = 185_000_000, [11] = 185_000_000, [12] = 120_000_000 };
+        using BudgetGovernor budget = Create(memory);
+        budget.RegisterWorker("one", 10, "a1");
+        budget.RegisterWorker("two", 11, "a2");
+        budget.RegisterWorker(Bes, 12, "a3");
+        budget.Sample();
+        Assert.True(budget.CanActivatePlugins("next"));
+        Assert.True(budget.CanActivatePlugins(Bes));
+
+        memory[10]++;
+        budget.Sample();
+        Assert.Equal(new BudgetActivationBlock("Standard", 370_000_001, 450_000_000, 80_000_000), budget.GetActivationBlock("next"));
+        Assert.True(budget.CanActivatePlugins(Bes));
+
+        memory[12]++;
+        budget.Sample();
+        Assert.Equal(new BudgetActivationBlock("BES", 120_000_001, 200_000_000, 80_000_000), budget.GetActivationBlock(Bes));
+    }
+
+    [Fact]
+    public void ToolWideLimitStillBlocksEvenWithRoomInBothGroups()
+    {
+        Dictionary<int, long> memory = new() { [Environment.ProcessId] = 1_250_000_000 };
+        using BudgetGovernor budget = Create(memory);
+        budget.Sample();
+        Assert.Equal(new BudgetActivationBlock("Total", 1_250_000_000, 1_250_000_000, 0), budget.GetActivationBlock("next"));
+        Assert.False(budget.CanActivatePlugins(Bes));
+        Assert.False(budget.CanRecoverPlugins());
+    }
+
+    [Fact]
     public void OwnQuotaSelectionComparesExcessAgainstEachPluginsQuota()
     {
         BudgetStopDecision? decision = BudgetGovernor.DecideEmergencyStop(
@@ -43,13 +89,14 @@ public sealed class BudgetGovernorSamplingTests
     [Fact]
     public void RealSampleEnforcesSharedGroupBelowTotal()
     {
-        Dictionary<int, long> memory = new() { [10] = 140_000_000, [11] = 120_000_000 };
+        Dictionary<int, long> memory = new() { [10] = 240_000_000, [11] = 210_000_001 };
         using BudgetGovernor budget = Create(memory);
         budget.RegisterWorker("one", 10, "a1");
         budget.RegisterWorker("two", 11, "a2");
         BudgetStopRequest? stop = null;
         budget.EmergencyStop += request => stop = request;
-        budget.Sample();
+        PluginBudgetSample sample = budget.Sample();
+        Assert.True(sample.TotalPrivateBytes < budget.Configuration.TotalBudgetBytes);
         Assert.Equal(BudgetStopReason.GroupQuotaExceeded, stop!.Reason);
         Assert.Equal(10u, stop.Pid);
     }
@@ -148,9 +195,10 @@ public sealed class BudgetGovernorSamplingTests
     [Fact]
     public async Task RecoverySkipsBlockedGroupAndStopsOnlyAfterSuccessfulRecovery()
     {
-        Dictionary<int, long> memory = new() { [10] = 180_000_000 };
+        Dictionary<int, long> memory = new() { [10] = 185_000_000, [11] = 185_000_001 };
         using BudgetGovernor budget = Create(memory);
         budget.RegisterWorker("running-standard", 10, "active");
+        budget.RegisterWorker("another-standard", 11, "active2");
         budget.Sample();
         List<string> attempts = [];
         bool recovered = await PluginSystemService.TryRecoverBudgetQueueAsync(["a-standard", Bes, "z-unused"], pluginId =>

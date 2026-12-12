@@ -111,13 +111,9 @@ public partial class MainViewModel
             return;
         }
 
-        Dictionary<string, SessionViewModel> sessionsByPort = Workspace.Sessions
-            .GroupBy(session => session.PortName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         foreach (PortItemViewModel port in AvailablePorts)
         {
-            sessionsByPort.TryGetValue(port.PortName, out SessionViewModel? session);
-            port.Update(session, Workspace.IsPortRestoring(port.PortName));
+            port.Update(Workspace.FindSession(port.PortName), Workspace.IsPortRestoring(port.PortName));
         }
         _serialParametersWindow?.RefreshTransportState();
 

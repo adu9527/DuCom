@@ -7,10 +7,7 @@ namespace DuCom.Services;
 /// <summary>Persistence for all command groups under %LocalAppData%\DuCom\command-scripts.json.</summary>
 public static class CommandScriptStore
 {
-    public static string FilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DuCom",
-        "command-scripts.json");
+    public static string FilePath => Path.Combine(AppSettingsService.DataDirectory, "command-scripts.json");
 
     public static IReadOnlyList<CommandGroup> Load()
     {

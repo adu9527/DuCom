@@ -127,7 +127,7 @@ public sealed class ProductionProfileEditor : Window
     }
     private void Export()
     {
-        SaveFileDialog d = new() { Filter = "项目配置 (*.json)|*.json", FileName = Profile.Name + ".json" }; if (d.ShowDialog(this) != true) return;
+        SaveFileDialog d = new() { Filter = "项目配置 (*.json)|*.json", FileName = Profile.Name + ".json" }; if (d.ShowLoggedDialog(this) != true) return;
         try { Profile.Validate(); File.WriteAllText(d.FileName, Profile.ToJson()); _status.Text = "已导出"; } catch (Exception e) { _status.Text = e.Message; }
     }
 }

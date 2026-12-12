@@ -70,7 +70,7 @@ public partial class FloatSendWindow
             Filter = (string?)TryFindResource("FloatSend.SaveFilter") ?? "Text files (*.txt)|*.txt|All files (*.*)|*.*",
             FileName = $"DuCom-{PortName}-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowLoggedDialog(this) != true)
         {
             return;
         }

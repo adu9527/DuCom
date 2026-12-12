@@ -750,7 +750,7 @@
     <system:String x:Key="Plugins.Install">Install package…</system:String>
     <system:String x:Key="Plugins.EnableAll">Enable All Plugins</system:String>
     <system:String x:Key="Plugins.DisableAll">Disable All Plugins</system:String>
-    <system:String x:Key="Plugins.EnableAll.Completed">Enable all completed: {0} succeeded, {1} failed.</system:String>
+    <system:String x:Key="Plugins.EnableAll.Completed">Enable all: {0} already running, {1} newly started, {2} deferred by the memory budget, {3} other failures.</system:String>
     <system:String x:Key="Plugins.DisableAll.Completed">Disable all completed: {0} succeeded, {1} failed.</system:String>
     <system:String x:Key="Plugins.Refresh">Refresh</system:String>
     <system:String x:Key="Plugins.OpenFolder">Open plugin folder</system:String>
@@ -789,6 +789,7 @@
     <system:String x:Key="Plugins.Stopwatch.ActionReset">Reset</system:String>
     <system:String x:Key="Plugins.Stopwatch.PressKeys">Press keys…</system:String>
     <system:String x:Key="Plugins.StartFailed">Could not enable the plugin. Check the failure reason and diagnostics.</system:String>
+    <system:String x:Key="Plugins.StartBudgetDeferred">The memory budget does not allow this plugin to start yet. Disable another plugin and try again.</system:String>
     <system:String x:Key="Plugins.SafeStart.Blocked">Start with all plugins disabled is enabled. Clear that option before enabling a plugin.</system:String>
     <system:String x:Key="Plugins.State.Discovered">Discovered</system:String>
     <system:String x:Key="Plugins.State.Validated">Validated</system:String>

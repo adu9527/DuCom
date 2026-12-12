@@ -76,6 +76,7 @@ public sealed class SessionWorkspaceStartupTests
         workspace.HandleDiscoveredPorts(["COM4"]);
 
         SessionViewModel opened = workspace.OpenPortAsync("COM4").GetAwaiter().GetResult()!;
+        Assert.Same(opened, workspace.FindSession("com4"));
         opened.SendText = "AT+RESET";
         opened.IsBottomSendVisible = false;
         opened.CloseAsync().GetAwaiter().GetResult();
@@ -85,8 +86,25 @@ public sealed class SessionWorkspaceStartupTests
         SessionViewModel reopened = workspace.OpenPortAsync("COM4").GetAwaiter().GetResult()!;
         Assert.True(reopened.IsOpen);
         Assert.NotSame(opened, reopened);
+        Assert.Same(reopened, workspace.FindSession("com4"));
         Assert.Equal("AT+RESET", reopened.SendText);
         Assert.False(reopened.IsBottomSendVisible);
+        workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    });
+
+    [Fact]
+    public void PortLookupTracksAddedAndRemovedSessions() => WpfTestDispatcher.Run(() =>
+    {
+        SessionWorkspaceViewModel workspace = CreateWorkspace([], []);
+        Assert.Null(workspace.FindSession("COM5"));
+
+        workspace.SelectPort("COM5");
+        SessionViewModel session = Assert.Single(workspace.Sessions);
+        Assert.Same(session, workspace.FindSession("com5"));
+
+        workspace.Sessions.Remove(session);
+        Assert.Null(workspace.FindSession("COM5"));
+        session.DisposeAsync().AsTask().GetAwaiter().GetResult();
         workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
     });
 

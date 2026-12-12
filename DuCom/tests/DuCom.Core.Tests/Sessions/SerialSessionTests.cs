@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using DuCom.Core.Diagnostics;
 using DuCom.Core.Logging;
 using DuCom.Core.Parsing;
 using DuCom.Core.Ports;
@@ -465,9 +466,32 @@ public sealed class SerialSessionTests
         Assert.Equal(2, session.Snapshot().Metrics.FormattedLogBlocks);
     }
 
+    [Fact]
+    public async Task TrafficTotalsKeepRawBytesAcrossSessionsAndExcludeFailedWrites()
+    {
+        using TemporaryDirectory directory = new();
+        SerialTrafficCounters traffic = new();
+        FakeSerialTransport firstTransport = new("COM5");
+        FakeSerialTransport secondTransport = new("COM6") { WriteException = new IOException("write failed") };
+        await using SerialSession first = CreateSession(firstTransport, directory.Path, traffic: traffic, loggingEnabled: false);
+        await using SerialSession second = CreateSession(secondTransport, directory.Path, traffic: traffic);
+        await first.OpenAsync();
+        await second.OpenAsync();
+        firstTransport.Receive([0x00, 0xFF, 0x0A]);
+        secondTransport.Receive([0x01, 0x02]);
+        await first.SendAsync(SendMode.Str, "é", NewlinePolicy.CrLf);
+        await first.SendAsync(SendMode.Hex, "01 02", NewlinePolicy.None);
+        await Assert.ThrowsAsync<IOException>(async () => await second.SendAsync(SendMode.Str, "lost", NewlinePolicy.None));
+        await first.CloseAsync();
+        await second.CloseAsync();
+
+        Assert.Equal((6L, 5L), traffic.Snapshot());
+    }
+
     private static SerialSession CreateSession(FakeSerialTransport transport, string logDirectory,
         ReceiveDisplayMode mode = ReceiveDisplayMode.Str, bool timestampEnabled = false,
-        string timestampFormat = "HH:mm:ss.fff", bool sendPrefixEnabled = true, int lineBudgetBytes = 1024 * 1024)
+        string timestampFormat = "HH:mm:ss.fff", bool sendPrefixEnabled = true, int lineBudgetBytes = 1024 * 1024,
+        SerialTrafficCounters? traffic = null, bool loggingEnabled = true)
     {
         SerialPortSettings settings = SerialPortSettings.Default(transport.Settings.PortName);
         return new SerialSession(
@@ -475,10 +499,11 @@ public sealed class SerialSessionTests
             settings,
             mode,
             timestampEnabled,
-            new SessionLogWriterOptions(logDirectory, settings.PortName),
+            new SessionLogWriterOptions(logDirectory, settings.PortName, Enabled: loggingEnabled),
             lineBudgetBytes,
             sendPrefixEnabled: sendPrefixEnabled,
-            timestampFormat: timestampFormat);
+            timestampFormat: timestampFormat,
+            traffic: traffic);
     }
 
     private static string ReadLogs(string directory) => string.Concat(

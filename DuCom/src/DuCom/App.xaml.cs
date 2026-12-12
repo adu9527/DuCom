@@ -1,6 +1,9 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using DuCom.Core.Diagnostics;
+using DuCom.PluginHost.Core;
+using DuCom.Services;
 using Wpf.Ui.Appearance;
 using WindowBackdropType = Wpf.Ui.Controls.WindowBackdropType;
 
@@ -10,6 +13,9 @@ public partial class App : Application, IDisposable
 {
     private CompositionRoot? _compositionRoot;
     private Services.Plugins.PluginSystemHost? _pluginSystemHost;
+    private ResourceUsageLogger? _resourceUsageLogger;
+    private UiDiagnosticTrace? _uiDiagnosticTrace;
+    private Task? _resourceUsageShutdownTask;
     private Task? _shutdownTask;
 
     internal string CurrentLanguage { get; private set; } = "en-US";
@@ -24,13 +30,32 @@ public partial class App : Application, IDisposable
     {
         Services.WindowRenderingPolicy.Initialize();
         base.OnStartup(e);
-        DiagnosticLog?.Information($"WPF startup entered. Arguments={string.Join(' ', e.Args)}");
+        DiagnosticLog?.Information($"WPF startup entered. ArgumentCount={e.Args.Length}");
+        if (DiagnosticLog is { IsAvailable: true } uiLog)
+        {
+            try
+            {
+                _uiDiagnosticTrace = new UiDiagnosticTrace(uiLog);
+                _uiDiagnosticTrace.Start();
+            }
+            catch (Exception exception)
+            {
+                uiLog.Warning("UI diagnostic observer could not start.", exception);
+            }
+        }
         Services.TaskbarIconService.Initialize(Services.Updates.BuildDistribution.Current != Services.Updates.DistributionKind.Installed);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         Dictionary<string, string> arguments = ParseArguments(e.Args);
+        if (arguments.ContainsKey("plugin-enable-all-smoke"))
+        {
+            // The smoke executable is run from a disposable copy. Never load or save the
+            // desktop user's serial sessions, plugin registry or remembered file grants.
+            AppSettingsService.SmokeDataDirectory = Path.Combine(AppContext.BaseDirectory, "SmokeData");
+            AppSettingsService.Save(new { AutoBackupEnabled = false });
+        }
         IsThemeSpecifiedOnCommandLine = arguments.ContainsKey("theme");
         string language = ResolveLanguage(arguments);
         DiagnosticLog?.Information($"Loading language resources. Language={language}");
@@ -62,6 +87,14 @@ public partial class App : Application, IDisposable
         DiagnosticLog?.Information("Main window shown.");
 
         InitializePluginSystem();
+        if (DiagnosticLog is { IsAvailable: true } log)
+        {
+            BudgetGovernor? budget = _pluginSystemHost?.Service.Budget;
+            _resourceUsageLogger = new ResourceUsageLogger(_compositionRoot.SerialTraffic.Snapshot,
+                () => PrivateWorkingSetMonitor.SampleBreakdown((uint)Environment.ProcessId,
+                    budget?.GetMemoryMonitorProcessIds() ?? []), log);
+            _resourceUsageLogger.Start();
+        }
 
         if (arguments.TryGetValue("ui-review-smoke", out string? reviewOutput))
         {
@@ -74,6 +107,10 @@ public partial class App : Application, IDisposable
         else if (arguments.ContainsKey("plugins-smoke"))
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => RunPluginsSmokeTest(MainWindow));
+        }
+        else if (arguments.ContainsKey("plugin-enable-all-smoke"))
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => RunPluginEnableAllSmokeTest());
         }
         else if (arguments.ContainsKey("plugin-ui-smoke"))
         {
@@ -137,6 +174,7 @@ public partial class App : Application, IDisposable
     private async Task PrepareShutdownCoreAsync()
     {
         Program.BeginShutdown();
+        await StopResourceUsageLoggerAsync();
         // Complete asynchronous teardown before closing the main window: the
         // responsiveness monitor and plugin callbacks may still need its dispatcher.
         if (_pluginSystemHost is not null)
@@ -162,9 +200,13 @@ public partial class App : Application, IDisposable
         }
     }
 
+    private Task StopResourceUsageLoggerAsync() => _resourceUsageShutdownTask ??=
+        _resourceUsageLogger?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+
     public void Dispose()
     {
         Program.BeginShutdown();
+        WaitForDisposal(StopResourceUsageLoggerAsync(), "resource usage logging");
         // OnExit runs this on the UI thread. The graceful path (MainWindow close) has
         // already completed PrepareShutdownAsync, so these usually find null fields.
         // Direct Shutdown() callers (update restart) may still get here mid-teardown:
@@ -198,6 +240,20 @@ public partial class App : Application, IDisposable
             _compositionRoot = null;
         }
 
+        // Drain the UI breadcrumb queue after closing owned windows, before Program closes the log.
+        if (_uiDiagnosticTrace is { } trace)
+        {
+            _uiDiagnosticTrace = null;
+            try
+            {
+                if (!trace.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)))
+                    DiagnosticLog?.Warning("UI diagnostic queue did not drain within 2s; trailing events may be missing.");
+            }
+            catch (Exception exception)
+            {
+                DiagnosticLog?.Warning("UI diagnostic shutdown failed; trailing events may be missing.", exception);
+            }
+        }
         GC.SuppressFinalize(this);
     }
 

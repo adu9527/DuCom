@@ -16,12 +16,18 @@ public sealed class LoadMetrics
     private int _shutdownDrainState;
     private long _writtenLogBytes;
     private long _writtenLogRecords;
+    private readonly SerialTrafficCounters? _traffic;
+
+    public LoadMetrics() { }
+
+    internal LoadMetrics(SerialTrafficCounters? traffic) => _traffic = traffic;
 
     public void AddProducedBlock(int byteCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
         Interlocked.Increment(ref _producedBlocks);
         Interlocked.Add(ref _producedBytes, byteCount);
+        _traffic?.AddReceive(byteCount);
     }
 
     public void AddAcceptedBlock(int byteCount)

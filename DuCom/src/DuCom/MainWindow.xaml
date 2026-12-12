@@ -119,7 +119,7 @@
                                       IsChecked="{Binding IsSidebarVisible, Mode=OneWay}" />
                             <MenuItem Header="{DynamicResource Menu.Edit.ViewOptions}">
                                 <MenuItem Header="{DynamicResource Menu.Edit.WordWrap}" IsCheckable="True" IsChecked="{Binding WordWrap}" />
-                                <MenuItem Header="{DynamicResource Menu.Edit.LineNumbers}" IsCheckable="True" IsChecked="{Binding ShowLineNumbers}" />
+                                <MenuItem AutomationProperties.AutomationId="ShowLineNumbers" Header="{DynamicResource Menu.Edit.LineNumbers}" IsCheckable="True" IsChecked="{Binding ShowLineNumbers}" />
                                 <MenuItem Header="{DynamicResource Menu.Edit.HighlightCurrentLine}" IsCheckable="True" IsChecked="{Binding HighlightCurrentLine}" />
                                 <MenuItem Header="{DynamicResource Menu.Edit.ShowControlChars}" IsCheckable="True" IsChecked="{Binding ShowControlCharacters}" />
                                 <MenuItem Header="{DynamicResource Menu.Edit.ShowSpaces}" IsCheckable="True" IsChecked="{Binding ShowSpaces}" />

@@ -16,11 +16,11 @@ internal static class SystemLogAccess
         Directory.CreateDirectory(DirectoryPath);
         if (Program.DiagnosticLog is { IsAvailable: false })
         {
-            MessageBox.Show(
+            DiagnosticNativeDialogExtensions.ShowLoggedMessageBox(() => MessageBox.Show(
                 Application.Current?.TryFindResource("Feedback.SystemLogUnavailable") as string ?? "The system log could not be created for this run.",
                 Application.Current?.TryFindResource("Feedback.SystemLog") as string ?? "System log",
                 MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                MessageBoxImage.Warning));
         }
 
         string? currentLogPath = Program.DiagnosticLog?.FilePath;

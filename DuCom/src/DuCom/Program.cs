@@ -62,7 +62,7 @@ public static class Program
         }
         catch (Exception exception)
         {
-            _log.Error("Fatal exception before or during application startup.", exception);
+            _log.Error($"Fatal exception in the application entry point. {UiDiagnosticTrace.LastActionContext}", exception);
             ShowStartupFailure(_log.FilePath);
             return -1;
         }

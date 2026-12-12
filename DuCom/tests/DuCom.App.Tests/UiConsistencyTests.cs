@@ -12,8 +12,11 @@ public sealed class UiConsistencyTests
         XDocument document = XDocument.Load(Path.Combine(SourceRoot(), "PluginManagerControl.xaml"));
         string[] commands = document.Descendants().Attributes("Command").Select(a => a.Value).ToArray();
         foreach (string command in new[] { "EnablePlugin", "DisablePlugin", "RestartPlugin", "OpenPlugin", "UninstallSelected",
-            "EnableAllPlugins", "DisableAllPlugins", "InstallPlugin", "ApplyAndRestart", "OpenPluginFolder", "RefreshPlugins" })
+            "ApplyAndRestart", "OpenPluginFolder" })
             Assert.Contains($"{{Binding {command}Command}}", commands);
+        XDocument settings = XDocument.Load(Path.Combine(SourceRoot(), "SettingsWindow.xaml"));
+        foreach (string command in new[] { "EnableAllPlugins", "DisableAllPlugins", "InstallPlugin", "RefreshPlugins" })
+            Assert.Contains(settings.Descendants().Attributes("Command"), a => a.Value == $"{{Binding PluginManager.{command}Command}}");
         Assert.Contains(document.Descendants().Attributes("Text"), a => a.Value == "{Binding OperationMessage}");
         Assert.Contains(document.Descendants().Attributes("IsChecked"), a => a.Value.Contains("SafeStartAllPlugins", StringComparison.Ordinal));
         foreach (XElement button in document.Descendants().Where(e => e.Name.LocalName == "Button"))

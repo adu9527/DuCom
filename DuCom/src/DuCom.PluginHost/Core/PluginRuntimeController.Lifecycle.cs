@@ -120,7 +120,10 @@ public sealed partial class PluginRuntimeController
                 TimeSpan.FromMilliseconds(_limits.StartupTimeoutMs)).ConfigureAwait(false);
             if (!connected)
             {
-                throw new TimeoutException("Worker did not connect and authenticate within the startup deadline.");
+                string processStatus = WindowsInterop.WaitForSingleObject(_worker.ProcessHandle, 0) == 0
+                    && WindowsInterop.GetExitCodeProcess(_worker.ProcessHandle, out uint exitCode)
+                    ? $"Exited(0x{exitCode:X8})" : "ExitNotConfirmed";
+                throw new TimeoutException($"Worker did not connect and authenticate within the startup deadline. Pid={_worker.ProcessId}; ProcessStatus={processStatus}.");
             }
 
             _lastHeartbeatUtc = DateTimeOffset.UtcNow;

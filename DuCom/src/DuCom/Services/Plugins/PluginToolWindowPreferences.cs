@@ -21,10 +21,7 @@ public static class PluginToolWindowPreferencesService
     private static readonly object SyncRoot = new();
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private static string FilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DuCom",
-        "plugin-tool-window.json");
+    private static string FilePath => Path.Combine(AppSettingsService.DataDirectory, "plugin-tool-window.json");
 
     public static PluginToolWindowPreferences Load()
     {

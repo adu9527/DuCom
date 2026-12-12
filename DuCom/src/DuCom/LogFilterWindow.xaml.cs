@@ -302,7 +302,7 @@ public partial class LogFilterWindow : FluentWindow
             Filter = (string?)TryFindResource("FloatSend.SaveFilter") ?? "Text files (*.txt)|*.txt|All files (*.*)|*.*",
             FileName = $"DuCom-{PortName}-filter-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
         };
-        if (dialog.ShowDialog(this) != true)
+        if (DuCom.Services.DiagnosticNativeDialogExtensions.ShowLoggedDialog(dialog, this) != true)
         {
             return;
         }

@@ -4,8 +4,8 @@ namespace DuCom.PluginHost.Core;
 
 public sealed record BudgetGovernorConfig
 {
-    /// <summary>Host budget plus the plugin pool. Exceeding this starts emergency governance.</summary>
-    public long TotalBudgetBytes { get; init; } = HostBudgetDefault + PluginPoolDefault;
+    /// <summary>Tool-wide ceiling, independent of the host and plugin group quotas.</summary>
+    public long TotalBudgetBytes { get; init; } = 1_250_000_000;
 
     /// <summary>Warning line at 80% of the total budget.</summary>
     public long WarningThresholdBytes { get; init; } = 1_000_000_000;
@@ -16,14 +16,14 @@ public sealed record BudgetGovernorConfig
     /// </summary>
     public long HostBudgetBytes { get; init; } = HostBudgetDefault;
 
-    /// <summary>Aggregate sampled ordinary-plugin quota; also the hard cap of each worker/helper job.</summary>
+    /// <summary>Quota for each ordinary plugin (worker plus helpers); also the individual job cap.</summary>
     public long PerPluginQuotaBytes { get; init; } = 250_000_000;
 
     /// <summary>Aggregate sampled BES quota; also the hard cap of each BES worker/helper job.</summary>
     public long BesPluginQuotaBytes { get; init; } = 200_000_000;
 
     /// <summary>Group budget shared by every plugin except the BES one.</summary>
-    public long StandardPluginPoolBytes { get; init; } = 250_000_000;
+    public long StandardPluginPoolBytes { get; init; } = 450_000_000;
 
     /// <summary>The BES flashing plugin gets its own quota instead of the shared pool.</summary>
     public string BesPluginId { get; init; } = "internal.ducom.bes-download";
@@ -53,7 +53,6 @@ public sealed record BudgetGovernorConfig
     public long PluginPoolBytes => BesPluginQuotaBytes + StandardPluginPoolBytes;
 
     private const long HostBudgetDefault = 800_000_000;
-    private const long PluginPoolDefault = 450_000_000;
 }
 
 public sealed record PluginBudgetSample
@@ -120,6 +119,8 @@ internal readonly record struct BudgetLimits(
 {
     public bool IsBes(string pluginId) => string.Equals(pluginId, BesPluginId, StringComparison.Ordinal);
 }
+
+internal readonly record struct BudgetActivationBlock(string Scope, long UsedBytes, long LimitBytes, long ReserveBytes);
 
 /// <summary>A single emergency-stop decision over one sample. Pure data for tests.</summary>
 internal readonly record struct BudgetStopDecision(
@@ -266,26 +267,29 @@ public sealed class BudgetGovernor : IDisposable
     /// activation reserve; the BES plugin draws from its own quota, everything else from the
     /// shared pool.
     /// </summary>
-    public bool CanActivatePlugins(string? pluginId)
+    public bool CanActivatePlugins(string? pluginId) => GetActivationBlock(pluginId) is null;
+
+    internal BudgetActivationBlock? GetActivationBlock(string? pluginId)
     {
         PluginBudgetSample? sample = LastSample;
         if (sample is null)
         {
-            return true;
+            return null;
         }
         if (sample.TotalPrivateBytes >= _config.TotalBudgetBytes)
         {
-            return false;
+            return new("Total", sample.TotalPrivateBytes, _config.TotalBudgetBytes, 0);
         }
         if (string.IsNullOrEmpty(pluginId))
         {
-            return true;
+            return null;
         }
 
         bool bes = IsBesPlugin(pluginId);
         long used = bes ? sample.BesPluginBytes : sample.StandardPluginBytes;
         long budget = bes ? _config.BesPluginQuotaBytes : _config.StandardPluginPoolBytes;
-        return used + _config.ActivationReserveBytes <= budget;
+        return used + _config.ActivationReserveBytes <= budget
+            ? null : new(bes ? "BES" : "Standard", used, budget, _config.ActivationReserveBytes);
     }
 
     public bool CanRecoverPlugins()

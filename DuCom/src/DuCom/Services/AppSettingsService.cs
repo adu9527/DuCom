@@ -12,10 +12,12 @@ public sealed class AppSettingsService
         PropertyNameCaseInsensitive = true,
     };
 
-    public static string SettingsFilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DuCom",
-        "settings.json");
+    internal static string? SmokeDataDirectory { get; set; }
+
+    internal static string DataDirectory => SmokeDataDirectory ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuCom");
+
+    public static string SettingsFilePath => Path.Combine(DataDirectory, "settings.json");
 
     public static T? Load<T>() where T : class => LoadWithReport<T>(out _);
 

@@ -106,7 +106,7 @@ public partial class VariablePlotWindow : IDisposable
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         SaveFileDialog dialog = new() { Filter = "CSV (*.csv)|*.csv", FileName = "ducom-variable-plot.csv" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         VariablePlotSnapshot snapshot = _monitor.GetPlotSnapshot();
         await Task.Run(() => File.WriteAllText(dialog.FileName, VariablePlotCsv.ToLongTable(snapshot), new System.Text.UTF8Encoding(false)));
     }

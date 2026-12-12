@@ -117,7 +117,7 @@ public partial class ToolCenterViewModel
             CheckFileExists = true,
             FileName = "setupc.exe",
         };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }

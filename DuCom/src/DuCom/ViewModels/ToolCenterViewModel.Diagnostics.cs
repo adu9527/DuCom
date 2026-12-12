@@ -109,7 +109,7 @@ public partial class ToolCenterViewModel
             Filter = "CSV (*.csv)|*.csv",
             FileName = "ducom-monitor.csv",
         };
-        if (dialog.ShowDialog() == true)
+        if (DuCom.Services.DiagnosticNativeDialogExtensions.ShowLoggedDialog(dialog) == true)
         {
             File.WriteAllText(dialog.FileName, _mainViewModel.VariableMonitor.ExportCsv(), new System.Text.UTF8Encoding(false));
         }

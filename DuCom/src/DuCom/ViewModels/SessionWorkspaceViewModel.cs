@@ -48,6 +48,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
     private readonly PortOverrideStore _overrides = new();
     private readonly HashSet<string> _reconnectingPorts = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _restoringPorts = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, SessionViewModel>? _sessionsByPort;
     private HashSet<string> _discoveredPorts = new(StringComparer.OrdinalIgnoreCase);
     private List<string> _persistedRightPanePorts = [];
     private List<string> _persistedSessionOrder = [];
@@ -291,6 +292,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
 
     private async Task SendCoreAsync(SessionViewModel session, bool recordHistory)
     {
+        string contextAtDispatch = UiDiagnosticTrace.LastActionContext;
         try
         {
             await session.SendAsync();
@@ -301,12 +303,12 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         catch (Exception exception) when (exception is FormatException or ArgumentException)
         {
             _callbacks.SetStatus(_callbacks.Localize("Status.InvalidHex").Replace("{0}", exception.Message, StringComparison.Ordinal));
-            Program.DiagnosticLog?.Warning($"Send rejected. Port={session.PortName}; {exception.Message}");
+            Program.DiagnosticLog?.Warning($"Send rejected. Port={session.PortName}; ExceptionType={exception.GetType().Name}; UiAtDispatch: {contextAtDispatch}");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or TimeoutException or OperationCanceledException)
         {
             _callbacks.SetStatus(_callbacks.Localize("Status.SendFailed").Replace("{0}", exception.Message, StringComparison.Ordinal));
-            Program.DiagnosticLog?.Warning($"Send failed. Port={session.PortName}.", exception);
+            Program.DiagnosticLog?.Warning($"Send failed. Port={session.PortName}; UiAtDispatch: {contextAtDispatch}", exception);
         }
     }
 
@@ -651,7 +653,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         session ??= ActiveSession;
         if (session is null) return;
         OpenFileDialog dialog = new() { Filter = _callbacks.Localize("Send.FileFilter"), CheckFileExists = true };
-        if (dialog.ShowDialog() == true) session.SendText = await File.ReadAllTextAsync(dialog.FileName, Encoding.UTF8);
+        if (dialog.ShowLoggedDialog() == true) session.SendText = await File.ReadAllTextAsync(dialog.FileName, Encoding.UTF8);
     }
 
     internal void OpenSearchFor(SessionViewModel session)
@@ -768,7 +770,21 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         if (!_loading) _callbacks.MarkSettingsDirty();
     }
 
-    private SessionViewModel? FindSession(string portName) => Sessions.FirstOrDefault(item => string.Equals(item.PortName, portName, StringComparison.OrdinalIgnoreCase));
+    internal SessionViewModel? FindSession(string portName)
+    {
+        if (_sessionsByPort is null)
+        {
+            Dictionary<string, SessionViewModel> index = new(Sessions.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (SessionViewModel session in Sessions)
+            {
+                // Match the first tab in collection order if names compare equal.
+                index.TryAdd(session.PortName, session);
+            }
+            _sessionsByPort = index;
+        }
+
+        return _sessionsByPort.GetValueOrDefault(portName);
+    }
 
     /// <summary>
     /// Persists per-port presentation preferences (command group, bottom send panel) as soon as
@@ -804,6 +820,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
 
     private void OnSessionsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        _sessionsByPort = null;
         NormalizeActiveSession();
         OnPropertyChanged(nameof(HasSessions));
         if (!_loading) _callbacks.MarkSettingsDirty();
@@ -848,6 +865,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         RightSessions.CollectionChanged -= OnRightSessionsChanged;
         foreach (SessionViewModel session in Sessions.ToList()) await session.DisposeAsync();
         Sessions.Clear();
+        _sessionsByPort = null;
         RightSessions.Clear();
         GC.SuppressFinalize(this);
     }

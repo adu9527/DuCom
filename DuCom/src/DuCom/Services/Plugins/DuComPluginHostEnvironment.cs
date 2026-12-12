@@ -437,13 +437,13 @@ public sealed partial class DuComPluginHostEnvironment : IPluginHostEnvironment
             bool replacePathApproved = false;
             if (File.Exists(path))
             {
-                MessageBoxResult confirmation = MessageBox.Show(
+                MessageBoxResult confirmation = DiagnosticNativeDialogExtensions.ShowLoggedMessageBox(() => MessageBox.Show(
                     repeatedReplace
                         ? $"允许本次生产运行持续更新文件 '{Path.GetFileName(path)}' 的结果列吗？请确认文件未在 Excel 中打开。"
                         : $"The file '{Path.GetFileName(path)}' already exists. Replace it?",
                     "Confirm file replacement",
                     MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
+                    MessageBoxImage.Warning));
                 if (confirmation != MessageBoxResult.Yes) return null;
                 replacePathApproved = true;
             }
@@ -489,13 +489,13 @@ public sealed partial class DuComPluginHostEnvironment : IPluginHostEnvironment
             CheckFileExists = true,
             Filter = filter,
         };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        return dialog.ShowLoggedDialog() == true ? dialog.FileName : null;
     }
 
     private static string? PickFolder()
     {
         OpenFolderDialog dialog = new();
-        return dialog.ShowDialog() == true ? dialog.FolderName : null;
+        return dialog.ShowLoggedDialog() == true ? dialog.FolderName : null;
     }
 
     private static string? PickSaveFile(HostPickRequest request)
@@ -506,7 +506,7 @@ public sealed partial class DuComPluginHostEnvironment : IPluginHostEnvironment
             Filter = BuildFilter(request),
             OverwritePrompt = false,
         };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        return dialog.ShowLoggedDialog() == true ? dialog.FileName : null;
     }
 
     private static string BuildFilter(HostPickRequest request)

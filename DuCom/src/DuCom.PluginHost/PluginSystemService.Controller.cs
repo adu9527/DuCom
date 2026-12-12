@@ -6,15 +6,26 @@ using DuCom.PluginHost.Registry;
 
 namespace DuCom.PluginHost;
 
+public enum PluginStartOutcome
+{
+    Failed,
+    Started,
+    AlreadyActive,
+    BudgetDeferred,
+}
+
 public sealed partial class PluginSystemService
 {
-    public async Task<bool> StartRegisteredAsync(string pluginId)
+    public async Task<bool> StartRegisteredAsync(string pluginId) =>
+        await StartRegisteredWithOutcomeAsync(pluginId).ConfigureAwait(false) == PluginStartOutcome.Started;
+
+    public async Task<PluginStartOutcome> StartRegisteredWithOutcomeAsync(string pluginId)
     {
         ArgumentException.ThrowIfNullOrEmpty(pluginId);
         await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await StartRegisteredLockedAsync(pluginId).ConfigureAwait(false);
+            return await StartRegisteredWithOutcomeLockedAsync(pluginId).ConfigureAwait(false);
         }
         finally
         {
@@ -22,38 +33,45 @@ public sealed partial class PluginSystemService
         }
     }
 
-    private async Task<bool> StartRegisteredLockedAsync(string pluginId)
+    private async Task<bool> StartRegisteredLockedAsync(string pluginId) =>
+        await StartRegisteredWithOutcomeLockedAsync(pluginId).ConfigureAwait(false) == PluginStartOutcome.Started;
+
+    private async Task<PluginStartOutcome> StartRegisteredWithOutcomeLockedAsync(string pluginId)
     {
         if (Volatile.Read(ref _autoRestartShutdown) != 0
             || !_registry.Current.Plugins.TryGetValue(pluginId, out PluginRegistryEntry? entry)
             || !entry.Enabled || entry.FaultDisabled is not null || _registry.Current.SafeStartAllPlugins)
         {
-            return false;
+            return PluginStartOutcome.Failed;
         }
 
-        if (!_budget.CanActivatePlugins(pluginId))
+        lock (_controllers)
         {
-            ProgramLog?.Invoke(
-                $"Tool memory budget exhausted for '{pluginId}' group; activation deferred.");
-            return false;
+            if (_controllers.TryGetValue(pluginId, out PluginRuntimeController? existing) && existing.State == PluginRuntimeState.Active)
+                return PluginStartOutcome.AlreadyActive;
         }
+        if (ShouldDeferStartForBudget(pluginId, "BeforeAuthorization"))
+            return PluginStartOutcome.BudgetDeferred;
 
         PluginRuntimeController? controller = GetOrCreateController(pluginId);
         if (controller is null)
-        {
-            return false;
-        }
+            return PluginStartOutcome.Failed;
 
-        if (controller.State is PluginRuntimeState.Active or PluginRuntimeState.Starting or PluginRuntimeState.Activating)
-            return false;
+        if (controller.State == PluginRuntimeState.Active)
+            return PluginStartOutcome.AlreadyActive;
+        if (controller.State is PluginRuntimeState.Starting or PluginRuntimeState.Activating)
+            return PluginStartOutcome.Failed;
         string digest = controller.PackageDigest;
         bool approved = await AuthorizeNativeHelpersAsync(controller.Manifest, digest, _autoRestartCancellation.Token).ConfigureAwait(false);
         if (!approved || Volatile.Read(ref _autoRestartShutdown) != 0
             || !_registry.Current.Plugins.TryGetValue(pluginId, out entry) || !entry.Enabled
             || entry.FaultDisabled is not null || _registry.Current.SafeStartAllPlugins)
-            return false;
+            return PluginStartOutcome.Failed;
         controller = GetOrCreateController(pluginId);
-        if (controller is null || controller.PackageDigest != digest || !_budget.CanActivatePlugins(pluginId)) return false;
+        if (controller is null || controller.PackageDigest != digest)
+            return PluginStartOutcome.Failed;
+        if (ShouldDeferStartForBudget(pluginId, "BeforeWorkerStart"))
+            return PluginStartOutcome.BudgetDeferred;
 
         bool started = await controller.StartAsync(nativeHelpersApproved: approved).ConfigureAwait(false);
         if (started)
@@ -62,7 +80,17 @@ public sealed partial class PluginSystemService
         }
 
         Changed?.Invoke();
-        return started;
+        return started ? PluginStartOutcome.Started : PluginStartOutcome.Failed;
+    }
+
+    private bool ShouldDeferStartForBudget(string pluginId, string stage)
+    {
+        if (_budget.GetActivationBlock(pluginId) is not { } block)
+            return false;
+
+        ProgramLog?.Invoke($"Tool memory budget exhausted for '{pluginId}'; activation deferred. "
+            + $"Stage={stage}; Scope={block.Scope}; UsedBytes={block.UsedBytes}; LimitBytes={block.LimitBytes}; ReserveBytes={block.ReserveBytes}.");
+        return true;
     }
 
     internal async Task<bool> AuthorizeNativeHelpersAsync(PluginManifest manifest, string packageDigest, CancellationToken cancellationToken = default)

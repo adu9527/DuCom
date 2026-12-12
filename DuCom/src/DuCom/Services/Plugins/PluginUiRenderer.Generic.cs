@@ -272,6 +272,7 @@ public static partial class PluginUiRenderer
                     MinWidth = 80,
                     IsEnabled = button.IsEnabled,
                 };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(control, button.CommandId);
                 ResourceDictionary pluginStyles = PluginStyles;
                 control.Style = (Style)pluginStyles[button.Accent ? "PluginUi.PrimaryButton" : "PluginUi.Button"];
 
@@ -286,6 +287,7 @@ public static partial class PluginUiRenderer
                 {
                     control.PreviewMouseLeftButtonDown += (_, args) =>
                     {
+                        UiDiagnosticTrace.ObservePress(control);
                         args.Handled = true;
                         Invoke();
                     };

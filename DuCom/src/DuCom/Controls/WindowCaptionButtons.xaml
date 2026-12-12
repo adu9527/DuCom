@@ -47,7 +47,7 @@
 
     <StackPanel Orientation="Horizontal">
         <Button Style="{StaticResource CaptionButton}"
-                AutomationProperties.Name="Minimize"
+                AutomationProperties.Name="Minimize" AutomationProperties.AutomationId="MinimizeButton"
                 Click="Minimize_Click"
                 Visibility="{Binding ShowMinimize, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Path Width="10" Height="1" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0,0 L 10,0 L 10,1 L 0,1 Z" />
@@ -60,7 +60,7 @@
             <Path x:Name="MaximizeIcon" Width="10" Height="10" StrokeThickness="1" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0.5,0.5 L 9.5,0.5 L 9.5,9.5 L 0.5,9.5 Z" />
         </Button>
         <Button Style="{StaticResource CloseCaptionButton}"
-                AutomationProperties.Name="Close"
+                AutomationProperties.Name="Close" AutomationProperties.AutomationId="CloseButton"
                 Click="Close_Click">
             <Path Width="10" Height="10" StrokeThickness="1" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0,0 L 10,10 M 10,0 L 0,10" />
         </Button>

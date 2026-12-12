@@ -98,7 +98,7 @@ public partial class LogAnalyzerWindow : FluentWindow
     {
         if (_realtimeMode) SetMode(realtime: false);
         OpenFileDialog dialog = new() { Multiselect = true, Filter = "Log files|*.log;*.txt;*.trace|All files|*.*" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         CancelFileOperation();
         long operationId = Interlocked.Increment(ref _fileOperationId);
         _fileOperationCancellation = new CancellationTokenSource();
@@ -700,7 +700,7 @@ public partial class LogAnalyzerWindow : FluentWindow
     private void ImportRules_Click(object sender, RoutedEventArgs e)
     {
         OpenFileDialog dialog = new() { Filter = "AnalyseDoc XML|*.xml" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowLoggedDialog(this) != true) return;
         ApplyRules(_ruleService.Import(dialog.FileName));
     }
 

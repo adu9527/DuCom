@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Threading;
+using DuCom.Services;
 
 namespace DuCom;
 
@@ -8,7 +9,7 @@ public partial class App
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Trace.TraceError(e.Exception.ToString());
-        DiagnosticLog?.Error("Unhandled Dispatcher exception.", e.Exception);
+        DiagnosticLog?.Error($"Unhandled Dispatcher exception. {UiDiagnosticTrace.LastActionContext}", e.Exception);
         e.Handled = true;
         try
         {
@@ -45,14 +46,14 @@ public partial class App
     {
         Trace.TraceError(e.ExceptionObject?.ToString());
         DiagnosticLog?.Error(
-            $"Unhandled AppDomain exception. IsTerminating={e.IsTerminating}",
+            $"Unhandled AppDomain exception. IsTerminating={e.IsTerminating}; {UiDiagnosticTrace.LastActionContext}",
             e.ExceptionObject as Exception);
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
         Trace.TraceError(e.Exception.ToString());
-        DiagnosticLog?.Error("Unobserved Task exception.", e.Exception);
+        DiagnosticLog?.Error($"Unobserved Task exception. {UiDiagnosticTrace.LastActionContext}", e.Exception);
         e.SetObserved();
     }
 }

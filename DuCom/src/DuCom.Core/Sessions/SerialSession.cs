@@ -29,7 +29,8 @@ public sealed partial class SerialSession : IAsyncDisposable
     private readonly SessionLogWriterOptions _logOptions;
     private readonly bool _sendPrefixEnabled;
     private readonly string _sendPrefix;
-    private readonly LoadMetrics _metrics = new();
+    private readonly LoadMetrics _metrics;
+    private readonly SerialTrafficCounters? _traffic;
     private readonly PortLifecycle _lifecycle;
     private readonly BudgetedLineStore _lineStore;
     private readonly SessionTapHub _displayTaps = new();
@@ -51,7 +52,8 @@ public sealed partial class SerialSession : IAsyncDisposable
         bool sendPrefixEnabled = true,
         string sendPrefix = "TX > ",
         string timestampFormat = "HH:mm:ss.fff",
-        Action<ReceiveDiagnosticSnapshot>? receiveDiagnosticObserver = null)
+        Action<ReceiveDiagnosticSnapshot>? receiveDiagnosticObserver = null,
+        SerialTrafficCounters? traffic = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         settings.Validate();
@@ -71,6 +73,8 @@ public sealed partial class SerialSession : IAsyncDisposable
         _sendPrefixEnabled = sendPrefixEnabled;
         _sendPrefix = sendPrefix ?? string.Empty;
         _receiveDiagnosticObserver = receiveDiagnosticObserver;
+        _traffic = traffic;
+        _metrics = new LoadMetrics(traffic);
         _lineStore = new BudgetedLineStore(lineBudgetBytes, DefaultMaximumSegmentCharacters);
         _lifecycle = new PortLifecycle(settings.PortName, transport);
         _transport.Disconnected += OnTransportDisconnected;
@@ -212,6 +216,7 @@ public sealed partial class SerialSession : IAsyncDisposable
 
             if (_settings.ReplyOnNewLine && payload.Length > 0) _runtime.Pipeline.BeginReplyLine();
             await _transport.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+            if (payload.Length > 0) _traffic?.AddTransmit(payload.Length);
             DateTimeOffset sentAtUtc = DateTimeOffset.UtcNow;
             _rawTaps.PublishTransmit(payload, sentAtUtc);
 

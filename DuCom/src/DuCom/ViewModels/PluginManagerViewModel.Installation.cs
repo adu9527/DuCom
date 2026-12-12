@@ -24,7 +24,7 @@ public partial class PluginManagerViewModel
             CheckFileExists = true,
             Title = Resource("Plugins.Install.PickTitle"),
         };
-        if (Application.Current?.MainWindow is { } owner && dialog.ShowDialog(owner) != true)
+        if (Application.Current?.MainWindow is { } owner && DuCom.Services.DiagnosticNativeDialogExtensions.ShowLoggedDialog(dialog, owner) != true)
         {
             return;
         }

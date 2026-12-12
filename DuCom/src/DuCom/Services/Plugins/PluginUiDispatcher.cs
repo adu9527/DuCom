@@ -207,9 +207,10 @@ public sealed class PluginUiDispatcher
                 }
             }).Task.ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Aborted dispatch and failed Show must leave the persisted notice pending.
+            Program.DiagnosticLog?.Warning($"Plugin fault window could not be shown. {UiDiagnosticTrace.LastActionContext}", exception);
             return false;
         }
     }

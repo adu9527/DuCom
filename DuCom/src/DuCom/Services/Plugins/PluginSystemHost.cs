@@ -29,7 +29,12 @@ public sealed class PluginSystemHost : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(sessionsProvider);
         Ui = new PluginUiDispatcher();
         Background = new BackgroundImageHostService();
-        _rememberedGrants = RememberedGrantsStore.CreateDefault();
+        PluginHostPaths paths = AppSettingsService.SmokeDataDirectory is { } smokeData
+            ? new PluginHostPaths(Path.Combine(smokeData, "Plugins"))
+            : PluginHostPaths.CreateDefault();
+        _rememberedGrants = AppSettingsService.SmokeDataDirectory is null
+            ? RememberedGrantsStore.CreateDefault()
+            : new RememberedGrantsStore(Path.Combine(paths.StorageRoot, "remembered-grants.json"));
         _environment = new DuComPluginHostEnvironment(sessionsProvider, portsProvider, serialLeases, Ui, Background, _rememberedGrants, logDirectoryProvider);
         Ui.StageReadSelection = _environment.StageReadSelection;
         Ui.ClearReadSelection = _environment.ClearReadSelection;
@@ -37,7 +42,7 @@ public sealed class PluginSystemHost : IAsyncDisposable
         string executable = System.Environment.ProcessPath
             ?? throw new InvalidOperationException("Cannot determine the host executable for plugin workers.");
         _service = new PluginSystemService(
-            PluginHostPaths.CreateDefault(),
+            paths,
             _environment,
             executable,
             budgetConfig);
@@ -113,8 +118,7 @@ public sealed class PluginSystemHost : IAsyncDisposable
     {
         PluginConfigMigrator migrator = new(
             Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                "DuCom", "Plugins", "Data"),
+                AppSettingsService.DataDirectory, "Plugins", "Data"),
             _rememberedGrants);
         migrator.MigrateLegacyBuiltIns(legacySettingsJson, legacyLogPackagePreferencesJson);
         await _service.InitializeAsync(BuildFactoryPacks());

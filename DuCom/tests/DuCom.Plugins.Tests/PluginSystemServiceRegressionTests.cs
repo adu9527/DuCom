@@ -14,13 +14,13 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"ducom-service-regression-{Guid.NewGuid():N}");
     private readonly List<PluginSystemService> _services = [];
 
-    private PluginSystemService Create(IPluginHostEnvironment? environment = null)
+    private PluginSystemService Create(IPluginHostEnvironment? environment = null, BudgetGovernorConfig? budget = null)
     {
         Directory.CreateDirectory(_root);
         string host = Path.Combine(_root, "fixture-host.exe");
         File.WriteAllText(host, "Not executable: these tests must never launch a worker.");
         PluginSystemService service = new(new PluginHostPaths(_root), environment ?? new FakeEnvironment(),
-            host, new BudgetGovernorConfig
+            host, budget ?? new BudgetGovernorConfig
             {
                 TotalBudgetBytes = 8_000_000_000,
                 WarningThresholdBytes = 7_000_000_000,
@@ -29,10 +29,12 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         return service;
     }
 
+    private string StageDirectory(string pluginId, string version) => Path.Combine(_root, $"stage-{pluginId}-{version}");
+
     private string Pack(string version, string[]? permissions = null, string? id = null)
     {
         string pluginId = id ?? Id;
-        string stage = Path.Combine(_root, $"stage-{pluginId}-{version}");
+        string stage = StageDirectory(pluginId, version);
         Directory.CreateDirectory(stage);
         File.WriteAllText(Path.Combine(stage, "plugin.manifest.json"), $$"""
             {
@@ -47,6 +49,26 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         string path = Path.Combine(_root, $"{pluginId}-{version}.dcpack");
         ZipFile.CreateFromDirectory(stage, path);
         return path;
+    }
+
+    [Fact]
+    public async Task StartOutcomeDistinguishesBudgetDeferralFromNonBudgetFailure()
+    {
+        PluginSystemService service = Create(budget: new BudgetGovernorConfig { StandardPluginPoolBytes = 79_999_999 });
+        await service.InitializeAsync([]);
+        Assert.True(service.InstallPack(Pack("1.0.0")).Accepted);
+        service.Budget.Sample();
+        List<string> log = [];
+        service.ProgramLog += log.Add;
+
+        Assert.Equal(PluginStartOutcome.Failed, await service.StartRegisteredWithOutcomeAsync(Id));
+        Assert.DoesNotContain(log, message => message.Contains("activation deferred", StringComparison.Ordinal));
+        service.SetEnabled(Id, true, stopImmediately: false);
+
+        Assert.Equal(PluginStartOutcome.BudgetDeferred, await service.StartRegisteredWithOutcomeAsync(Id));
+        Assert.Contains(log, message => message.Contains("activation deferred. Stage=BeforeAuthorization; Scope=Standard; UsedBytes=0; LimitBytes=79999999; ReserveBytes=80000000.", StringComparison.Ordinal));
+        Assert.False(await service.StartRegisteredAsync(Id));
+        Assert.True(service.Registry.Current.Plugins[Id].Enabled);
     }
 
     [Fact]
@@ -97,7 +119,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
     {
         PluginSystemService service = Create();
         Pack("1.0.0");
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         FactoryPackDefinition factory = new()
         {
             PluginId = Id,
@@ -133,7 +155,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
                 InstalledVersions = entry.InstalledVersions.Select(version => version with { Source = InstalledVersionRecord.SourceBuiltIn }).ToList(),
             };
         });
-        string stage = Path.Combine(_root, "stage-1.0.1");
+        string stage = StageDirectory(Id, "1.0.1");
         FactoryPackDefinition factory = new()
         {
             PluginId = Id, Version = "1.0.1",
@@ -156,7 +178,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Assert.True(seed.InstallPack(Pack("1.0.0")).Accepted);
         string externalDirectory = seed.Registry.Current.Plugins[Id].InstalledVersions.Single().Path;
         Pack("1.1.0");
-        string stage = Path.Combine(_root, "stage-1.1.0");
+        string stage = StageDirectory(Id, "1.1.0");
         FactoryPackDefinition factory = new()
         {
             PluginId = Id,
@@ -186,7 +208,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         });
         InstalledVersionRecord[] external = [.. seed.Registry.Current.Plugins[Id].InstalledVersions];
         Pack("1.1.0");
-        string stage = Path.Combine(_root, "stage-1.1.0");
+        string stage = StageDirectory(Id, "1.1.0");
         FactoryPackDefinition factory = new()
         {
             PluginId = Id,
@@ -382,7 +404,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Assert.True(service.InstallPack(first).Accepted);
         service.Uninstall(Id);
 
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         File.WriteAllText(Path.Combine(stage, "Test.dll"), "replacement content");
         File.Delete(first);
         ZipFile.CreateFromDirectory(stage, first);
@@ -402,7 +424,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Assert.True(first.Accepted);
         service.SetEnabled(Id, false);
 
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         File.WriteAllText(Path.Combine(stage, "Test.dll"), "replacement content");
         File.Delete(pack);
         ZipFile.CreateFromDirectory(stage, pack);
@@ -705,7 +727,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Directory.CreateDirectory(Path.GetDirectoryName(service.Paths.RegistryPath)!);
         File.WriteAllText(service.Paths.RegistryPath, "broken json");
         Pack("1.0.0");
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         await service.InitializeAsync([new FactoryPackDefinition
         {
             PluginId = Id,
@@ -758,7 +780,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         string config = Path.Combine(seed.Paths.StorageRoot, Id, "config.json");
         Directory.CreateDirectory(Path.GetDirectoryName(config)!);
         File.WriteAllText(config, "user configuration");
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         if (changedContent) File.WriteAllText(Path.Combine(stage, "Test.dll"), "current embedded build");
         FactoryPackDefinition factory = new()
         {
@@ -847,7 +869,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         await seed.InitializeAsync([]);
         Assert.True(seed.InstallPack(Pack("1.0.0")).Accepted);
         InstalledVersionRecord installed = seed.Registry.Current.Plugins[Id].InstalledVersions.Single();
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         string manifest = Path.Combine(stage, "plugin.manifest.json");
         File.WriteAllText(manifest, File.ReadAllText(manifest).Replace(Id, "org.example.wrong"));
         PluginSystemService restarted = Create();
@@ -874,7 +896,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         InstalledVersionRecord installed = seed.Registry.Current.Plugins[Id].InstalledVersions.Single();
         File.WriteAllText(Path.Combine(installed.Path, "Test.dll"), "tampered");
         File.WriteAllText(Path.Combine(installed.Path, "extra.bin"), "injected");
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         FactoryPackDefinition factory = new()
         {
             PluginId = Id, Version = "1.0.0",
@@ -909,7 +931,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Assert.True(seed.InstallPack(Pack("1.0.0")).Accepted);
         InstalledVersionRecord installed = seed.Registry.Current.Plugins[Id].InstalledVersions.Single();
         string registry = File.ReadAllText(seed.Paths.RegistryPath);
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         FactoryPackDefinition factory = new()
         {
             PluginId = Id, Version = "1.0.0",
@@ -941,7 +963,7 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Assert.True(seed.InstallPack(Pack("1.0.0")).Accepted);
         InstalledVersionRecord installed = seed.Registry.Current.Plugins[Id].InstalledVersions.Single();
         string registry = File.ReadAllText(seed.Paths.RegistryPath);
-        string stage = Path.Combine(_root, "stage-1.0.0");
+        string stage = StageDirectory(Id, "1.0.0");
         byte[] payload = Enumerable.Range(0, 200_003).Select(i => (byte)i).ToArray();
         ShortReadStream? opened = null;
         FactoryPackDefinition factory = new()

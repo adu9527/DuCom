@@ -36,6 +36,7 @@ public partial class PluginManagerViewModel
     {
         PluginSystemHost? system = _mainViewModel.PluginSystem;
         string? selectedId = SelectedPlugin?.Id;
+        string operationMessage = OperationMessage;
         Plugins.Clear();
         if (system is not null)
         {
@@ -47,6 +48,8 @@ public partial class PluginManagerViewModel
 
         SelectedPlugin = Plugins.FirstOrDefault(row => string.Equals(row.Id, selectedId, StringComparison.Ordinal))
             ?? Plugins.FirstOrDefault();
+        // Rebuilding rows can temporarily reset the bound selection; keep the action result.
+        OperationMessage = operationMessage;
         OnPropertyChanged(nameof(BudgetSummary));
         OnPropertyChanged(nameof(HasPendingUpdates));
         OnPropertyChanged(nameof(InstalledDirectory));
@@ -114,11 +117,16 @@ public partial class PluginManagerViewModel
                 }
 
                 system.Service.SetEnabled(row.Id, true);
-                bool started = await system.Service.StartRegisteredAsync(row.Id);
-                if (!started)
+                PluginStartOutcome outcome = await system.Service.StartRegisteredWithOutcomeAsync(row.Id);
+                if (outcome == PluginStartOutcome.BudgetDeferred)
+                {
+                    OperationMessage = Resource("Plugins.StartBudgetDeferred");
+                    return;
+                }
+                if (outcome == PluginStartOutcome.Failed)
                 {
                     PluginManagerRow? current = system.Service.BuildManagerRows().FirstOrDefault(item => item.Id == row.Id);
-                    OperationMessage = current?.FaultReason ?? Resource("Plugins.StartFailed");
+                    OperationMessage = string.IsNullOrWhiteSpace(current?.FaultReason) ? Resource("Plugins.StartFailed") : current.FaultReason;
                     return;
                 }
             }
@@ -174,7 +182,9 @@ public partial class PluginManagerViewModel
 
         IsChangingState = true;
         OperationMessage = Resource("Plugins.Working");
+        int alreadyActive = 0;
         int started = 0;
+        int deferred = 0;
         int failed = 0;
         try
         {
@@ -185,6 +195,7 @@ public partial class PluginManagerViewModel
                     PluginManagerRow? current = system.Service.BuildManagerRows().FirstOrDefault(item => item.Id == row.Id);
                     if (current?.IsActive == true)
                     {
+                        alreadyActive++;
                         continue;
                     }
                     if (current?.State == PluginRuntimeState.FaultDisabled)
@@ -192,13 +203,12 @@ public partial class PluginManagerViewModel
                         system.Service.ClearFaultDisable(row.Id);
                     }
                     system.Service.SetEnabled(row.Id, true, stopImmediately: false);
-                    if (await system.Service.StartRegisteredAsync(row.Id))
+                    switch (await system.Service.StartRegisteredWithOutcomeAsync(row.Id))
                     {
-                        started++;
-                    }
-                    else
-                    {
-                        failed++;
+                        case PluginStartOutcome.AlreadyActive: alreadyActive++; break;
+                        case PluginStartOutcome.Started: started++; break;
+                        case PluginStartOutcome.BudgetDeferred: deferred++; break;
+                        default: failed++; break;
                     }
                 }
                 catch (Exception exception)
@@ -207,7 +217,8 @@ public partial class PluginManagerViewModel
                     Program.DiagnosticLog?.Error($"Enable all plugins failed for '{row.Id}'.", exception);
                 }
             }
-            OperationMessage = string.Format(Resource("Plugins.EnableAll.Completed"), started, failed);
+            OperationMessage = string.Format(Resource("Plugins.EnableAll.Completed"), alreadyActive, started, deferred, failed);
+            Program.DiagnosticLog?.Information($"Enable all plugins completed. AlreadyActive={alreadyActive}; Started={started}; BudgetDeferred={deferred}; Failed={failed}.");
         }
         finally
         {

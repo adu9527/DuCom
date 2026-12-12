@@ -186,10 +186,7 @@ public partial class MainViewModel : ApplicationSettingsViewModel, IAsyncDisposa
 
     public ObservableCollection<HighlightFilterRuleProject> HighlightRuleProjects { get; } = [];
 
-    private static string HighlightFilterRulesFilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DuCom",
-        "highlight-filter-rules.json");
+    private static string HighlightFilterRulesFilePath => Path.Combine(AppSettingsService.DataDirectory, "highlight-filter-rules.json");
 
     private static string LogAnalyzerRulesFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

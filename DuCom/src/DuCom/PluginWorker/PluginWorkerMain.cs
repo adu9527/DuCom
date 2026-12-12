@@ -16,36 +16,40 @@ internal static class PluginWorkerMain
 {
     public static int Run()
     {
-        string tracePath = Path.Combine(Path.GetTempPath(), $"ducom-worker-trace-{Environment.ProcessId}.log");
         try
         {
-            File.WriteAllText(tracePath, $"entered {DateTime.Now:O}\n");
+            Trace("Entered worker mode.");
             string json = ReadStdinToEnd();
-            File.AppendAllText(tracePath, $"startup-json-bytes={json.Length}\n");
             PluginWorkerStartup startup = PluginWorkerStartup.ParseJson(json);
-            File.AppendAllText(tracePath, $"pipe={startup.PipeName} dir={startup.PluginDirectory}\n");
+            Trace("Parsed worker startup configuration.");
             using NamedPipeClientStream pipe = new(
                 ".",
                 startup.PipeName,
                 PipeDirection.InOut,
                 PipeOptions.Asynchronous);
             pipe.Connect((int)TimeSpan.FromSeconds(15).TotalMilliseconds);
-            File.AppendAllText(tracePath, "connected\n");
+            Trace("Connected to the host.");
             int exit = PluginWorkerRunner.RunAsync(pipe, startup).GetAwaiter().GetResult();
-            File.AppendAllText(tracePath, $"exited {exit}\n");
+            Trace($"Worker exited. ExitCode={exit}.");
             return exit;
         }
         catch (Exception exception)
         {
-            try
-            {
-                File.AppendAllText(tracePath, $"FATAL {exception}\n");
-            }
-            catch (Exception)
-            {
-            }
-
+            Trace($"Worker startup failed. Type={exception.GetType().Name}; HResult=0x{exception.HResult:X8}.");
             return -1;
+        }
+    }
+
+    private static void Trace(string message)
+    {
+        try
+        {
+            string tracePath = Path.Combine(Path.GetTempPath(), $"ducom-worker-trace-{Environment.ProcessId}.log");
+            File.AppendAllText(tracePath, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
+        }
+        catch (Exception)
+        {
+            // Diagnostics are optional. AppContainer may not be allowed to write here.
         }
     }
 

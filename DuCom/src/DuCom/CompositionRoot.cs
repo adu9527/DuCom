@@ -1,3 +1,4 @@
+using DuCom.Core.Diagnostics;
 using DuCom.Core.Ports;
 using DuCom.Services;
 using DuCom.ViewModels;
@@ -29,7 +30,8 @@ internal sealed class CompositionRoot : IAsyncDisposable
                 options.SendPrefixEnabled,
                 options.SendPrefix,
                 options.TimestampFormat,
-                () => Math.Max(1, mainViewModel!.PrivateMemoryThresholdMiB) * 1024L * 1024L), _serialLeases));
+                () => Math.Max(1, mainViewModel!.PrivateMemoryThresholdMiB) * 1024L * 1024L,
+                SerialTraffic), _serialLeases));
         _mainViewModel = mainViewModel;
         PrivateMemoryMonitorService memoryMonitor = new(
             () => _mainViewModel.PrivateMemoryMonitorEnabled,
@@ -45,6 +47,7 @@ internal sealed class CompositionRoot : IAsyncDisposable
 
     public ViewModels.MainViewModel MainViewModel => _mainViewModel;
     public SerialLeaseCoordinator SerialLeases => _serialLeases;
+    public SerialTrafficCounters SerialTraffic { get; } = new();
 
     public async ValueTask DisposeAsync()
     {

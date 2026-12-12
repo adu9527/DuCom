@@ -27,7 +27,8 @@ internal sealed class SerialWorkspaceSession : IWorkspaceSession
         bool sendPrefixEnabled,
         string sendPrefix,
         string timestampFormat,
-        Func<long> memoryThresholdBytes)
+        Func<long> memoryThresholdBytes,
+        SerialTrafficCounters traffic)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(memoryThresholdBytes);
@@ -51,7 +52,8 @@ internal sealed class SerialWorkspaceSession : IWorkspaceSession
             sendPrefixEnabled,
             sendPrefix,
             timestampFormat,
-            LogReceiveDiagnostic);
+            LogReceiveDiagnostic,
+            traffic);
     }
 
     public string RuntimeId => _session.RuntimeId;

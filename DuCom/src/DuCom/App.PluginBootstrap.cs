@@ -4,6 +4,8 @@ namespace DuCom;
 
 public partial class App
 {
+    private Task? _pluginInitialization;
+
     private void InitializePluginSystem()
     {
         if (_compositionRoot is null)
@@ -25,15 +27,13 @@ public partial class App
             _pluginSystemHost = pluginSystem;
             string legacySettings = ReadSettingsText();
             string? legacyPreferences = ReadFileIfExists(System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "DuCom",
-                "log-package-preferences.json"));
+                Services.AppSettingsService.DataDirectory, "log-package-preferences.json"));
             // Startup verification walks the embedded plugin runtime (tens of megabytes) and
             // runs synchronously before its first await. Keep it off the UI thread so the shell
             // paints and the serial-port list appears immediately; every plugin event that
             // reaches the UI already marshals through the dispatcher, and the shell tolerates
             // a plugin system that becomes ready a moment later.
-            _ = Task.Run(() => InitializePluginSystemAsync(pluginSystem, legacySettings, legacyPreferences));
+            _pluginInitialization = Task.Run(() => InitializePluginSystemAsync(pluginSystem, legacySettings, legacyPreferences));
         }
         catch (Exception exception)
         {

@@ -12,7 +12,7 @@ public partial class MainViewModel
     private void ExportConfiguration()
     {
         SaveFileDialog dialog = new() { Filter = "DuCom settings (*.json)|*.json", FileName = "ducom-settings.json" };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }
@@ -25,7 +25,7 @@ public partial class MainViewModel
     private void ImportConfiguration()
     {
         OpenFileDialog dialog = new() { Filter = "DuCom settings (*.json)|*.json" };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowLoggedDialog() != true)
         {
             return;
         }
