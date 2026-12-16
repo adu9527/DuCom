@@ -63,7 +63,7 @@ internal sealed partial class AbStation
     {
         var app = Path.Combine(Run,"app");
         _snapshot = Snapshot(app,gate,token);
-        if (prior?._indexDigest == null || prior._projectHash!=_projectHash || prior._choice.Path!=_choice.Path || prior._choice.Target!=_choice.Target || prior._tools!=_tools) return;
+        if (prior?._indexDigest == null || prior._ideDigest!=_ideDigest || prior._projectHash!=_projectHash || prior._choice.Path!=_choice.Path || prior._choice.Target!=_choice.Target || prior._tools!=_tools) return;
         ObjectIndex? old;
         try
         {

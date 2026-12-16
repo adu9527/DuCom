@@ -117,6 +117,14 @@ public partial class MainViewModel
         trace.Mark("port.reopened",$"open={target.IsOpen} baud={target.BaudRate}");
     }
 
+    internal static string? PickAbFirmware(Func<Microsoft.Win32.OpenFileDialog,bool?> show, string title, string filter)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = title, Filter = filter, CheckFileExists = true, AddExtension = false, Multiselect = false
+        };
+        return show(picker) == true ? picker.FileName : null;
+    }
     private bool CanRunAb(string? mode) => !_abExiting && _ab.AllowsMode(mode);
     [RelayCommand(CanExecute = nameof(CanRunAb))]
     private async Task RunAbAsync(string? mode)
@@ -133,7 +141,8 @@ public partial class MainViewModel
         string caption = "", result = "CANCELLED";
         AbStation? launchedStation=null;
         bool flashed=false;
-        var flash = mode is "flash" or "only";
+        var selectFirmware = mode == "firmware";
+        var flash = selectFirmware || mode is "flash" or "only";
         var target = Workspace.ActiveSession;
         var generation = target?.WorkspaceSession.RuntimeGeneration;
         var eraseGeneration = flash ? _eraseGeneration : null;
@@ -164,9 +173,24 @@ public partial class MainViewModel
         try
         {
             trace.Mark("request", $"mode={mode} port={port} baud={settings?.BaudRate} epoch={epoch} open={target?.IsOpen} auto={tools.AutoStart} restore={tools.Restore}");
-            if (AbCurrent is not { } choice) { result = "NO_PROJECT"; Show("Ab.Open"); return; }
+            var choice = AbCurrent;
+            if (!selectFirmware && choice == null) { result = "NO_PROJECT"; Show("Ab.Open"); return; }
             if (!Enabled()) throw new InvalidOperationException("TASK_CANCELLED");
-            trace.Mark("user.click", $"singleTarget={port} quietLaunch={tools.Quiet} targetIndex={Array.IndexOf(AbTargets,choice.Target)} erase={eraseGeneration.HasValue}");
+            string? selectedFile = null;
+            if (selectFirmware)
+            {
+                selectedFile = PickAbFirmware(picker => picker.ShowDialog(owner),
+                    GetResourceString(eraseGeneration.HasValue ? "Ab.SelectEraseFirmware" : "Ab.SelectFirmware"),
+                    GetResourceString("Ab.FirmwareFilter"));
+                if (string.IsNullOrEmpty(selectedFile))
+                {
+                    result = "PICK_CANCELLED"; Show("Ab.CancelledSelection"); return;
+                }
+                if (!Ready()) { result = "PORT_NOT_READY"; Show(target?.IsOpen == true ? "Ab.Changed" : "Ab.Check"); return; }
+            }
+            if (flash && !File.Exists(tools.Downloader)) { result="CHECK_Downloader.exe"; Show("Ab.NeedDownloader"); return; }
+            trace.Mark("user.click", $"singleTarget={port} quietLaunch={tools.Quiet} targetIndex={(selectFirmware ? -1 : Array.IndexOf(AbTargets,choice!.Target))} erase={eraseGeneration.HasValue}");
+            OnPropertyChanged(nameof(ShowAbStrip));
             Directory.CreateDirectory(AbProfile.Home);
             using var exclusive = new FileStream(Path.Combine(AbProfile.Home,"station.lock"), FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
             // Only a user-requested flash can start the native background protocol.
@@ -197,9 +221,17 @@ public partial class MainViewModel
                 trace.Mark("port.prompt",$"key={prompt}");
                 return;
             }
-            var run = new AbStation(tools,choice,trace.Id);
+            AbStation run;
+            if (selectedFile != null)
             {
-                var cached = mode == "rebuild" ? null : _lastBuild ?? run.PreviousBuild(trace);
+                Show("Ab.PrepareFirmware");
+                run = await Task.Run(() => AbStation.FromFirmware(tools,selectedFile,trace,token),token);
+                trace.Mark("firmware.selected",$"bytes={new FileInfo(run.Firmware).Length} source=picker");
+            }
+            else
+            {
+                run = await Task.Run(() => new AbStation(tools,choice!,trace.Id),token);
+                var cached = mode == "rebuild" ? null : _lastBuild ?? await Task.Run(() => run.PreviousBuild(trace),token);
                 if (mode == "rebuild") { _lastBuild = null; run.StoreBuild(trace,invalidate:true); }
                 bool reused = false;
                 Show("Ab.CheckInputs");
@@ -254,7 +286,7 @@ public partial class MainViewModel
                 if (!flash) { result = "BUILT"; AbDetail = run.Firmware; return; }
             }
             trace.Mark("handoff.check");
-            trace.Mark("ipc.stage",$"erase={eraseGeneration.HasValue}");
+            trace.Mark("ipc.stage",$"erase={eraseGeneration.HasValue} downloaderVersion={AbProfile.ToolVersion(tools.Downloader)} source={(selectFirmware ? "picker" : "project")}");
             await Task.Run(() => run.StageBackground(port,token,eraseGeneration.HasValue),token);
             if (!Ready())
             {
@@ -389,7 +421,8 @@ public partial class MainViewModel
                 "IPC_HANDSHAKE_TIMEOUT" => "Ab.NoHandshake", "IPC_READY_TIMEOUT" => "Ab.NotReady",
                 "IPC_SCAN_UNVERIFIED" or "IPC_UNEXPECTED_ACTIVITY" => "Ab.IpcUnknown",
                 "IPC_RELEASE_UNCONFIRMED" => "Ab.ReleaseUnknown", "SETTING_MISSING" => "Ab.NoSetting",
-                "REOPEN_FAILED" => "Ab.ReopenFailed", "INPUTS_CHANGED" => "Ab.NoBuild",
+                "INVALID_FIRMWARE" => "Ab.InvalidFirmware", "CHECK_Downloader.exe" => "Ab.NeedDownloader",
+                "REOPEN_FAILED" => "Ab.ReopenFailed", "INPUTS_CHANGED" => selectFirmware ? "Ab.InvalidFirmware" : "Ab.NoBuild",
                 "SESSION_CHANGED" => "Ab.Changed", "CLOSE_IDE" => "Ab.CloseIde", "CLOSE_DOWNLOADER" => "Ab.ToolRunning",
                 "RECOVERY_CHANGED" or "RECOVERY_REQUIRED" => "Ab.Pending", "MULTIPLE_PORTS" => "Ab.SingleOnly",
                 "IPC_VENDOR_ERROR" => "Ab.FlashFailed",
@@ -397,7 +430,7 @@ public partial class MainViewModel
                 _ when _abProbe?.Committed == true => "Ab.IpcUnknown",
                 _ => "Ab.Error"
             });
-            AbDetail = Format("Ab.Uncertain",$"{result} · {trace.Id}",_abOutput ?? "—");
+            AbDetail = Format("Ab.Uncertain",$"{result} · {trace.Id}",(selectFirmware ? launchedStation?.Run : _abOutput) ?? "—");
             if (launchedStation is {Launched:true, Exited:false}) AbDetail=GetResourceString("Ab.VendorOpen")+"\n"+AbDetail;
         }
         finally
@@ -405,10 +438,11 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(AbRecoveryNeeded));
             AbCanPause = false;
             _abProbe?.Withdraw(); _abProbe = null;
-            AbStateIcon = flashed || result=="BUILT" ? "Success" : result is "WAIT_DETACHED" or "EXIT_DETACHED" ? "Idle" : "Error";
+            AbStateIcon = flashed || result=="BUILT" ? "Success" : result is "WAIT_DETACHED" or "EXIT_DETACHED" or "PICK_CANCELLED" ? "Idle" : "Error";
             OnPropertyChanged(nameof(AbPauseHint));
             _abStop = null;
             Interlocked.Exchange(ref _abBusy,0);
+            OnPropertyChanged(nameof(ShowAbStrip));
             OnPropertyChanged(nameof(CanToggleAbFlash));
             trace.Mark("end", $"result={result} open={target?.IsOpen}");
         }

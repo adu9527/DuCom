@@ -17,7 +17,7 @@ internal sealed record AbProfile(string Ide, string Downloader, bool AutoStart, 
     public bool Reopen { get; init; } = true;
     // Older profiles already support flashing. This setting never starts a task.
     public bool FlashEnabled { get; init; } = true;
-    internal bool AllowsMode(string? mode) => mode is "build" or "rebuild" || (FlashEnabled && mode is ("flash" or "only"));
+    internal bool AllowsMode(string? mode) => mode is "build" or "rebuild" || (FlashEnabled && mode is ("flash" or "only" or "firmware"));
     [System.Text.Json.Serialization.JsonPropertyName("MinimizeAfterScan")]
     public bool Quiet { get; init; }
     internal static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuCom", "AB");
@@ -47,10 +47,23 @@ internal sealed record AbProfile(string Ide, string Downloader, bool AutoStart, 
     }
     internal void CheckTools()
     {
-        Local(Ide, "codeblocks.exe"); Local(Downloader, "Downloader.exe");
+        if (Ide.Length == 0 && Downloader.Length == 0) throw new InvalidDataException("TOOLS_MISSING");
+        if (Ide.Length != 0) Local(Ide, "codeblocks.exe");
+        if (Downloader.Length != 0) Local(Downloader, "Downloader.exe");
+    }
+    internal void CheckDownloader()
+    {
+        Local(Downloader, "Downloader.exe");
         Local(Path.Combine(Path.GetDirectoryName(Downloader)!, "Downloader.config"), "Downloader.config");
-        if (AbStation.Hash(Ide) != "D9B66585E73DDA187EF1504B7AC7C5B88E6B18F7B0F3601C9F677B55E30132B0" ||
-            AbStation.Hash(Downloader) != "BD5F5B5C0F07585B2BE1A9A40FB8BFBA6A4B9E7F979CB5BE825C652829C2AAC8") throw new InvalidDataException("UNVERIFIED_TOOL_VERSION");
+    }
+    internal static string ToolVersion(string path)
+    {
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(path);
+            return FormattableString.Invariant($"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return "unknown"; }
     }
     internal static string[] Targets(string path)
     {

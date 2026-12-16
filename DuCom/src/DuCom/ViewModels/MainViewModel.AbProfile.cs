@@ -18,7 +18,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(AbRecoveryNeeded));
         RestoreAbProject();
         NotifyAbFlashSetting();
-        Program.DiagnosticLog?.Information($"[AB] native=2.0.11 control=observe_normal_flash restored={HasAbProject} flashEnabled={AbFlashEnabled}");
+        Program.DiagnosticLog?.Information($"[AB] native=2.0.12 control=observe_normal_flash restored={HasAbProject} flashEnabled={AbFlashEnabled}");
     }
     private AbStation? _lastBuild;
     private string? _abOutput;
@@ -26,6 +26,8 @@ public partial class MainViewModel
     internal string[] AbTargets { get; private set; } = [];
     internal AbChoice[] AbRecent => _ab.Recent;
     public bool HasAbProject => AbCurrent != null;
+    public string AbSelectFirmwareLabel => GetResourceString(AbEraseOnce ? "Ab.SelectEraseFirmware" : "Ab.SelectFirmware");
+    public bool ShowAbStrip => HasAbProject || _abBusy != 0;
     public bool CanToggleAbFlash => !_abExiting && _abBusy==0;
     // Never persist a destructive option or carry it to a different open session.
     private Guid? _eraseGeneration;
@@ -41,17 +43,17 @@ public partial class MainViewModel
             {
                 AbProgress=StatusMessage=GetResourceString("Ab.Check");
                 AbDetail="";
-                OnPropertyChanged(nameof(AbEraseOnce));
+                OnPropertyChanged(nameof(AbEraseOnce)); OnPropertyChanged(nameof(AbSelectFirmwareLabel));
                 return;
             }
             _eraseGeneration=generation;
-            OnPropertyChanged(nameof(AbEraseOnce));
+            OnPropertyChanged(nameof(AbEraseOnce)); OnPropertyChanged(nameof(AbSelectFirmwareLabel));
         }
     }
     private void ClearAbErase()
     {
         _eraseGeneration=null;
-        OnPropertyChanged(nameof(AbEraseOnce));
+        OnPropertyChanged(nameof(AbEraseOnce)); OnPropertyChanged(nameof(AbSelectFirmwareLabel));
     }
     public bool AbFlashEnabled
     {
@@ -109,8 +111,8 @@ public partial class MainViewModel
     private void AbOpen()
     {
         if (_abExiting || RunAbCommand.IsRunning) return;
-        if (!File.Exists(_ab.Ide) || !File.Exists(_ab.Downloader)) AbSetup();
-        if (!File.Exists(_ab.Ide) || !File.Exists(_ab.Downloader)) return;
+        if (!File.Exists(_ab.Ide)) AbSetup();
+        if (!File.Exists(_ab.Ide)) return;
         var picker = new OpenFileDialog { Title = GetResourceString("Ab.Open"), Filter = "Code::Blocks (*.cbp)|*.cbp", CheckFileExists = true };
         if (picker.ShowDialog(Application.Current.MainWindow) != true) return;
         EditAbRemark(_ab.Recent.FirstOrDefault(c => string.Equals(c.Path, picker.FileName, StringComparison.OrdinalIgnoreCase)) ?? new(picker.FileName, ""));
@@ -148,7 +150,7 @@ public partial class MainViewModel
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             Program.DiagnosticLog?.Warning("[AB] project.rejected code=" + AbTrace.Reason(e));
-            if (!restoring) ThemedMessageDialog.ShowInfo(Application.Current.MainWindow, GetResourceString("Ab.Scope") + "\n" + AbTrace.Reason(e), GetResourceString("Ab.Tools"));
+            if (!restoring) ThemedMessageDialog.ShowInfo(Application.Current.MainWindow, GetResourceString("Ab.ProjectScope") + "\n" + AbTrace.Reason(e), GetResourceString("Ab.Tools"));
         }
     }
     [RelayCommand]
@@ -167,7 +169,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(AbRecoveryNeeded));
         AbDetail = AbProgress = GetResourceString(AbRecoveryNeeded ? "Ab.AutoRecover" : "Ab.Ready");
         OnPropertyChanged(nameof(AbPauseHint));
-        OnPropertyChanged(nameof(HasAbProject)); OnPropertyChanged(nameof(AbProjectPath)); OnPropertyChanged(nameof(AbLabel));
+        OnPropertyChanged(nameof(ShowAbStrip)); OnPropertyChanged(nameof(HasAbProject)); OnPropertyChanged(nameof(AbProjectPath)); OnPropertyChanged(nameof(AbLabel));
         OnPropertyChanged(nameof(AbRemark)); OnPropertyChanged(nameof(AbTargetName));
     }
     [RelayCommand]

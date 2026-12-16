@@ -14,21 +14,12 @@ internal static partial class AbStartButton
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint window, out uint pid);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern nint FindWindowEx(nint parent, nint after, string? className, string title);
     internal static nint Window(Process process)
     {
+        process.Refresh();
         if (process.HasExited) return 0;
-        nint found = 0, after = 0;
-        for (int i = 0; i < 64; i++)
-        {
-            after = FindWindowEx(0,after,null,"Downloader v3.6.1");
-            if (after == 0) return found;
-            if (GetWindowThreadProcessId(after,out var pid) == 0 || pid != process.Id) continue;
-            if (found != 0) return 0;
-            found = after;
-        }
-        return 0;
+        var handle = process.MainWindowHandle;
+        return handle != 0 && GetWindowThreadProcessId(handle,out var pid) != 0 && pid == process.Id ? handle : 0;
     }
     internal static void Background(Process process, bool minimize, AbTrace trace)
     {

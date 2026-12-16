@@ -8,6 +8,67 @@ namespace DuCom.App.Tests;
 public sealed class AbWorkflowTests
 {
     private const string Config = "<configuration><appSettings><add key='COM32' value='True'/><add key='COM3' value='True'/><add key='COMEnable' value='True'/><add key='AutoStart' value='True'/><add key='StartDownMode' value='True'/><add key='DebugMode' value='True'/><add key='DownFile' value='old.dcf'/><add key='DownFile1' value='old.dcf'/><add key='DownFile2' value='old.dcf'/></appSettings></configuration>";
+    [Fact]
+    public void ToolPathsAcceptDifferentBuildsAndDownloaderOnly()
+    {
+        var root = Directory.CreateTempSubdirectory("ducom-ab-tools-");
+        try
+        {
+            string ide=Path.Combine(root.FullName,"codeblocks.exe"), downloader=Path.Combine(root.FullName,"Downloader.exe");
+            var tools=new AbProfile(ide,downloader,true,true,true,[]);
+            File.WriteAllText(ide,"synthetic IDE A"); File.WriteAllText(downloader,"synthetic downloader A");
+            File.WriteAllText(Path.Combine(root.FullName,"Downloader.config"),Config);
+            tools.CheckTools(); tools.CheckDownloader();
+            string oldDigest=AbStation.Hash(downloader);
+            File.WriteAllText(ide,"synthetic IDE B"); File.WriteAllText(downloader,"synthetic downloader B");
+            tools.CheckTools(); tools.CheckDownloader();
+            (tools with {Ide=""}).CheckTools(); (tools with {Downloader=""}).CheckTools();
+            AbStation.VerifyDownloaderCopy(downloader,AbStation.Hash(downloader));
+            Assert.Throws<InvalidDataException>(()=>AbStation.VerifyDownloaderCopy(downloader,oldDigest));
+            Assert.Throws<InvalidDataException>(()=>(tools with {Downloader=ide}).CheckDownloader());
+        }
+        finally {root.Delete(true);}
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FirmwarePickerDoesNotAppendAnExtensionOrReturnCancelledInput(bool accept) => WpfTestDispatcher.Run(() =>
+    {
+        const string file = @"C:\sample\firmware.final";
+        var selected=DuCom.ViewModels.MainViewModel.PickAbFirmware(dialog=>
+        {
+            Assert.False(dialog.AddExtension); Assert.False(dialog.Multiselect);
+            dialog.FileName=file;
+            return accept;
+        },"Select","All files|*.*");
+        Assert.Equal(accept ? file : null,selected);
+    });
+    [Theory]
+    [InlineData("自选固件 2026.dcf")]
+    [InlineData("日本語 Δ 한글.dcf")]
+    [InlineData("release.BIN")]
+    [InlineData("image.custom")]
+    [InlineData("image")]
+    public void StandaloneFirmwareUsesExactSelectionWithoutProjectOrBuild(string name)
+    {
+        var root=Directory.CreateTempSubdirectory("ducom-firmware-");
+        try
+        {
+            var file=Path.Combine(root.FullName,name);
+            File.WriteAllText(file,"test firmware");
+            var profile=new AbProfile("","",true,true,true,[]);
+            Assert.True(profile.AllowsMode("firmware")); Assert.False((profile with {FlashEnabled=false}).AllowsMode("firmware"));
+            var run=AbStation.FromFirmware(profile,file,new(),default);
+            Assert.Equal(file,run.Firmware); run.VerifyFirmware(); Assert.False(run.Launched);
+            var cfg=AbStation.BackgroundConfig(XDocument.Parse(Config),"COM3",run.Firmware);
+            Assert.True(AbStation.ResidentFirmwareMatches(cfg,file));
+            File.WriteAllText(file,"other firmware");
+            Assert.Throws<InvalidDataException>(run.VerifyFirmware);
+            File.WriteAllBytes(file,[]);
+            Assert.Throws<InvalidDataException>(()=>AbStation.FromFirmware(profile,file,new(),default));
+        }
+        finally {root.Delete(true);}
+    }
     [Theory]
     [InlineData(0, "00:00")]
     [InlineData(59, "00:59")]

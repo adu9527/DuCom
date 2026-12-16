@@ -9,14 +9,17 @@ namespace DuCom.Services;
 internal sealed partial class AbStation
 {
     private readonly AbProfile _tools;
-    private readonly AbChoice _choice;
-    private readonly string _projectHash;
+    private readonly AbChoice? _project;
+    private AbChoice _choice => _project ?? throw new InvalidOperationException("NO_PROJECT");
+    private readonly string _projectHash = "";
+    private readonly string _ideDigest = "";
+    private readonly string? _selectedFirmware;
     private string Ide => _tools.Ide;
     private string Downloader => _tools.Downloader;
     private string Vendor => Path.GetDirectoryName(Downloader)!;
     private string Config => Path.Combine(Vendor, "Downloader.config");
     private string Sandbox => Path.GetDirectoryName(Run)!;
-    private string ProjectSuffix { get; }
+    private string ProjectSuffix { get; } = "";
     internal string Run { get; }
     internal bool Launched { get; private set; }
     internal bool Exited { get; private set; }
@@ -24,7 +27,9 @@ internal sealed partial class AbStation
     internal string? Digest => _digest;
     internal AbStation(AbProfile tools, AbChoice choice, string id)
     {
-        _tools = tools; _choice = choice;
+        _tools = tools; _project = choice;
+        AbProfile.Local(Ide,"codeblocks.exe");
+        _ideDigest = Hash(Ide);
         var chip = Directory.GetParent(choice.Path)!;
         if (chip.Parent?.Name.Equals("projects", StringComparison.OrdinalIgnoreCase) != true ||
             chip.Parent.Parent?.Name.Equals("app", StringComparison.OrdinalIgnoreCase) != true ||
@@ -34,7 +39,26 @@ internal sealed partial class AbStation
         if (!AbProfile.Targets(choice.Path).Contains(choice.Target, StringComparer.Ordinal)) throw new InvalidDataException("TARGET_CHANGED");
         Run = Path.Combine(chip.Parent.Parent.Parent!.FullName, "DuComRuns", id);
     }
-    internal string Firmware => Path.Combine(Run, Path.GetDirectoryName(ProjectSuffix)!, @"Output\bin\app.dcf");
+    // A file selected by the user is a separate, one-shot input, never a build cache entry.
+    private AbStation(AbProfile tools, string file, string runDirectory, CancellationToken token)
+    {
+        _tools = tools;
+        Run = runDirectory;
+        token.ThrowIfCancellationRequested();
+        AbProfile.Local(file,Path.GetFileName(file));
+        if (new FileInfo(file).Length == 0) throw new InvalidDataException("INVALID_FIRMWARE");
+        _selectedFirmware = file;
+        _digest = Hash(file);
+        _settingsDigest = SettingsDigest(file,token);
+    }
+    internal static AbStation FromFirmware(AbProfile tools, string file, AbTrace trace, CancellationToken token) =>
+        new(tools,file,Path.Combine(AbProfile.Home,"DuComRuns",trace.Id),token);
+    internal string Firmware => _selectedFirmware ?? Path.Combine(Run, Path.GetDirectoryName(ProjectSuffix)!, @"Output\bin\app.dcf");
+    internal void VerifyFirmware()
+    {
+        AbProfile.Local(Firmware,Path.GetFileName(Firmware));
+        if (_digest == null || Hash(Firmware) != _digest) throw new InvalidDataException("INVALID_FIRMWARE");
+    }
     private string? _digest;
     private int _started;
     internal static string Hash(string file)
@@ -67,7 +91,7 @@ internal sealed partial class AbStation
     }
     internal void Preflight(string port, Process? resident = null)
     {
-        _tools.CheckTools();
+        _tools.CheckDownloader();
         if (_digest is null || CountProcesses("Downloader") != (resident == null ? 0 : 1) || resident?.HasExited == true) throw new InvalidOperationException("CLOSE_DOWNLOADER");
         if (File.Exists(Config + ".ducom-pending")) throw new InvalidOperationException("RECOVERY_REQUIRED");
         Verify(_choice.Path, _projectHash); Verify(Firmware, _digest);
@@ -78,7 +102,7 @@ internal sealed partial class AbStation
     private string? _inputs;
     internal static string BuildFlag(bool rebuild) => rebuild ? "--rebuild" : "--build";
     private string CachePath => Path.Combine(AbProfile.Home,"build-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        "ab106\0" + _choice.Path + "\0" + _choice.Target + "\0" + Ide + "\0" + Downloader))) + ".cache");
+        "ab107\0" + _choice.Path + "\0" + _choice.Target + "\0" + Ide + "\0" + _ideDigest))) + ".cache");
     internal void StoreBuild(AbTrace trace, bool invalidate = false)
     {
         try
@@ -99,6 +123,7 @@ internal sealed partial class AbStation
             if (fields.Length is not (4 or 5 or 6) || fields[0].Length != 12 || fields[1] != _projectHash || fields[2].Length != 64 || fields[3].Length != 64 || !fields.All(f => f.All(char.IsAsciiHexDigit))) return null;
             if (fields.Length==6 && fields[5]!="0" && fields[5].Length!=64) return null;
             var previous = new AbStation(_tools,_choice,fields[0]) { _inputs=fields[2], _digest=fields[3], _indexDigest=fields.Length>=5 && fields[4].Length==64 ? fields[4] : null, _settingsDigest=fields.Length==6 && fields[5].Length==64 ? fields[5] : null };
+            if (previous._ideDigest != _ideDigest) return null;
             if (fields.Length<6 && Directory.Exists(Path.Combine(Path.GetDirectoryName(_choice.Path)!,"Output","bin","Settings"))) return null;
             AbProfile.Local(previous.Firmware,"app.dcf");
             return previous;
@@ -114,7 +139,7 @@ internal sealed partial class AbStation
     }
     internal bool Reuse(AbStation previous, AbBuildGate gate, CancellationToken token)
     {
-        if (previous._inputs == null || previous._digest == null || previous._tools != _tools ||
+        if (previous._inputs == null || previous._digest == null || previous._tools != _tools || previous._ideDigest != _ideDigest ||
             previous._choice.Path != _choice.Path || previous._choice.Target != _choice.Target || previous._projectHash != _projectHash ||
             !File.Exists(previous.Firmware) || previous._digest != Hash(previous.Firmware) ||
             Fingerprint(SourceRoot,gate,token) != previous._inputs) return false;
@@ -168,11 +193,9 @@ internal sealed partial class AbStation
     internal async Task BuildAsync(bool rebuild, AbTrace trace, AbBuildGate gate, CancellationToken token, AbStation? prior = null)
     {
         trace.Mark("build.validate", $"rebuild={rebuild} project={_projectHash[..12]} targetIndex={Array.IndexOf(AbProfile.Targets(_choice.Path),_choice.Target)}");
-        _tools.CheckTools();
         if (Directory.Exists(Run)) throw new InvalidOperationException("RUN_EXISTS");
         if (CountProcesses("codeblocks") != 0) throw new InvalidOperationException("CLOSE_IDE");
-        // Build-only uses a private copy with the download hook removed. Flash paths check Downloader independently.
-        Verify(Ide, "D9B66585E73DDA187EF1504B7AC7C5B88E6B18F7B0F3601C9F677B55E30132B0");
+        trace.Mark("build.tool",$"ideVersion={AbProfile.ToolVersion(Ide)}");
         var project = _choice.Path;
         trace.Mark("build.copy");
         var app = Directory.GetParent(project)!.Parent!.Parent!.FullName;
@@ -198,6 +221,10 @@ internal sealed partial class AbStation
         start.ArgumentList.Add(cbp);
         token.ThrowIfCancellationRequested();
         gate.Wait(token);
+        // Check only against the user's executable at the start of this task, not a release allowlist.
+        AbProfile.Local(Ide,"codeblocks.exe");
+        Verify(Ide,_ideDigest);
+        token.ThrowIfCancellationRequested();
         var began = DateTime.UtcNow;
         using var process = Process.Start(start) ?? throw new InvalidOperationException("IDE_START_FAILED");
         trace.Mark("build.start", $"pid={process.Id} flag={BuildFlag(rebuild)}");
@@ -265,7 +292,7 @@ internal sealed partial class AbStation
     }
     internal static void RecoverConfig(AbProfile tools, bool manual = true)
     {
-        tools.CheckTools();
+        tools.CheckDownloader();
         var config = Path.Combine(Path.GetDirectoryName(tools.Downloader)!, "Downloader.config");
         var pending = config + ".ducom-pending";
         AbProfile.Local(pending, "Downloader.config.ducom-pending");
@@ -414,7 +441,8 @@ internal sealed partial class AbStation
         Func<Process,int?> readPercent, Action<int> percent, CancellationToken token)
     {
         if (_digest is null || Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("NO_FRESH_BUILD");
-        Verify(Downloader, "BD5F5B5C0F07585B2BE1A9A40FB8BFBA6A4B9E7F979CB5BE825C652829C2AAC8");
+        _tools.CheckDownloader();
+        var downloaderDigest = Hash(Downloader);
         trace.Mark("download.prepare", $"port={port} build={Path.GetFileName(Run)} hash={_digest[..12]}");
         Preflight(port);
         if (!sameDevice()) throw new InvalidOperationException("DEVICE_CHANGED");
@@ -449,6 +477,7 @@ internal sealed partial class AbStation
             if (!sameDevice()) throw new InvalidOperationException("DEVICE_CHANGED");
             trace.Mark("config.single_port", $"port={port} auto={automatic}");
             token.ThrowIfCancellationRequested();
+            VerifyDownloaderCopy(Downloader,downloaderDigest);
             tool = Process.Start(new ProcessStartInfo(Downloader) { WorkingDirectory = Vendor, UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Normal })
                 ?? throw new InvalidOperationException("START_FAILED");

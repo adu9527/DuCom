@@ -27,8 +27,7 @@ internal partial class AbToolsWindow : Window
         IsEnabled = false;
         try
         {
-            if (next.FlashEnabled || next.Ide!=Profile.Ide || next.Downloader!=Profile.Downloader)
-                await Task.Run(next.CheckTools);
+            await Task.Run(next.CheckTools);
             if (!IsLoaded) return;
             next.Save(); Profile = next;
             Program.DiagnosticLog?.Information($"[AB] tools.saved auto={next.AutoStart} restore={next.Restore} remember={next.Remember}");

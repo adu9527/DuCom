@@ -87,6 +87,7 @@ internal sealed partial class AbStation
     private string IsolatedExe => Path.Combine(Isolated,"Downloader.exe");
     private string IsolatedConfig => Path.Combine(Isolated,"Downloader.config");
     private string? _configDigest;
+    private string? _downloaderDigest;
     private XDocument? _expectedConfig;
     internal static bool EquivalentSettings(XDocument expected,XDocument actual)
     {
@@ -112,12 +113,17 @@ internal sealed partial class AbStation
     {
         if (!_tools.FlashEnabled) throw new InvalidOperationException("FLASH_DISABLED");
         if (!TryCanonicalPort(port,out var canonical) || canonical!=port) throw new InvalidDataException("INVALID_PORT");
-        _tools.CheckTools();
+        _tools.CheckDownloader();
         if (_digest==null || CountProcesses("Downloader")!=0) throw new InvalidOperationException("CLOSE_DOWNLOADER");
-        AbProfile.Local(Firmware,"app.dcf"); Verify(Firmware,_digest); Verify(_choice.Path,_projectHash);
-        if (_inputs!=Fingerprint(SourceRoot,new AbBuildGate(),token)) throw new InvalidOperationException("INPUTS_CHANGED");
+        VerifyFirmware();
+        if (_project != null)
+        {
+            Verify(_project.Path,_projectHash);
+            if (_inputs!=Fingerprint(SourceRoot,new AbBuildGate(),token)) throw new InvalidOperationException("INPUTS_CHANGED");
+        }
+        _downloaderDigest=Hash(Downloader);
         if (Directory.Exists(Isolated) || File.Exists(Config+".ducom-pending")) throw new InvalidOperationException("RECOVERY_REQUIRED");
-        AbWire.Encoding936.GetBytes(Firmware);
+        // Firmware paths are passed through XML, not the legacy IPC text encoding.
         Directory.CreateDirectory(Isolated);
         void Copy(string path)
         {
@@ -137,19 +143,24 @@ internal sealed partial class AbStation
             if (!Directory.Exists(dir)) continue;
             foreach (var f in SafeFiles(dir,token)) Copy(f);
         }
-        foreach (var dll in new[]{"DeviceUart.dll","DeviceRequest.dll","DeviceRun.dll","DeviceUsb.dll"}) AbProfile.Local(Path.Combine(Isolated,"dlls",dll),dll);
         var setting=FirstSetting(Firmware);
         if (_settingsDigest!=SettingsDigest(Firmware,token)) throw new InvalidDataException("INPUTS_CHANGED");
         var original=XDocument.Load(Config);
-        if (setting==null && original.Descendants("add").Any(e=>string.Equals((string?)e.Attribute("key"),"ConfigEnable",StringComparison.OrdinalIgnoreCase) && string.Equals((string?)e.Attribute("value"),"True",StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("SETTING_MISSING");
-        if (setting!=null) AbWire.Encoding936.GetBytes(setting);
+        // A standalone image need not have a project Settings directory. Do not reuse
+        // the last project's setting when the selected image has none.
+        if (_project!=null && setting==null && original.Descendants("add").Any(e=>string.Equals((string?)e.Attribute("key"),"ConfigEnable",StringComparison.OrdinalIgnoreCase) && string.Equals((string?)e.Attribute("value"),"True",StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("SETTING_MISSING");
         EraseBeforeFlash=eraseBeforeFlash;
         var doc=BackgroundConfig(original,port,Firmware,setting,eraseBeforeFlash);
         doc.Save(IsolatedConfig);
         if (!XNode.DeepEquals(doc.Root,XDocument.Load(IsolatedConfig).Root)) throw new InvalidDataException("CONFIG_DRIFT");
         _expectedConfig=doc;
         _configDigest=Hash(IsolatedConfig);
-        Verify(IsolatedExe,"BD5F5B5C0F07585B2BE1A9A40FB8BFBA6A4B9E7F979CB5BE825C652829C2AAC8");
+        VerifyDownloaderCopy(IsolatedExe,_downloaderDigest);
+    }
+    internal static void VerifyDownloaderCopy(string copy,string? sourceDigest)
+    {
+        AbProfile.Local(copy,"Downloader.exe");
+        if (sourceDigest == null || Hash(copy)!=sourceDigest) throw new InvalidDataException("DOWNLOADER_CHANGED");
     }
     internal static ProcessStartInfo BackMode(string exe,nint window)
     {
@@ -162,15 +173,15 @@ internal sealed partial class AbStation
     {
         if (!_tools.FlashEnabled) throw new InvalidOperationException("FLASH_DISABLED");
         if (_configDigest==null || _digest==null || Launched || CountProcesses("Downloader")!=0) throw new InvalidOperationException("CLOSE_DOWNLOADER");
-        Verify(IsolatedExe,"BD5F5B5C0F07585B2BE1A9A40FB8BFBA6A4B9E7F979CB5BE825C652829C2AAC8");
-        Verify(IsolatedConfig,_configDigest); Verify(Firmware,_digest);
+        VerifyDownloaderCopy(IsolatedExe,_downloaderDigest);
+        Verify(IsolatedConfig,_configDigest); VerifyFirmware();
         var child=Process.Start(BackMode(IsolatedExe,window)) ?? throw new InvalidOperationException("DOWNLOADER_START");
         Launched=true;
         return child;
     }
     internal void CheckBeforeSend()
     {
-        Verify(Firmware,_digest!);
+        VerifyFirmware();
         if (_settingsDigest!=SettingsDigest(Firmware,CancellationToken.None)) throw new InvalidDataException("INPUTS_CHANGED");
         if (Hash(IsolatedConfig)!=_configDigest)
         {

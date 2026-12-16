@@ -237,7 +237,13 @@
     <system:String x:Key="Ab.Tools">蓝讯工具链</system:String>
     <system:String x:Key="Ab.Recent">最近工程</system:String>
     <system:String x:Key="Ab.Settings">蓝讯工具链配置</system:String>
-    <system:String x:Key="Ab.Scope">选择已验证的 Code::Blocks 25.03 与 Downloader 3.6.1。支持 app/projects/芯片/app.cbp、riscv32-v3、Output/bin/app.rv32 及已适配的构建脚本。</system:String>
+    <system:String x:Key="Ab.Scope">编译使用 Code::Blocks，烧录使用蓝讯 Downloader。直接选择固件烧录时，只需配置 Downloader。</system:String>
+    <system:String x:Key="Ab.SelectFirmware">选择固件并烧录…</system:String>
+    <system:String x:Key="Ab.SelectEraseFirmware">选择固件并擦除烧录…</system:String>
+    <system:String x:Key="Ab.FirmwareFilter">所有文件 (*.*)|*.*|蓝讯固件 (*.dcf)|*.dcf|二进制固件 (*.bin)|*.bin</system:String>
+    <system:String x:Key="Ab.PrepareFirmware">准备固件</system:String>
+    <system:String x:Key="Ab.InvalidFirmware">所选固件为空或已更改，请重新选择</system:String>
+    <system:String x:Key="Ab.ProjectScope">请检查工程路径、编译目标和构建脚本。</system:String>
     <system:String x:Key="Ab.Browse">浏览…</system:String>
     <system:String x:Key="Ab.Quiet">自动开始后最小化下载器（识别时可能短暂显示）</system:String>
     <system:String x:Key="Ab.WindowMissing">未找到下载器窗口 · 请检查系统托盘，勿重复启动</system:String>
@@ -257,7 +263,9 @@
     <system:String x:Key="Ab.ProbeTimeout">未能识别开始按钮 · 未发送点击，请检查下载器</system:String>
     <system:String x:Key="Ab.NoLog">没有收到下载进度 · 请检查下载器，勿重复开始</system:String>
     <system:String x:Key="Ab.Auto">后台烧录 · 核对目标串口后自动开始一次，不重试</system:String>
-    <system:String x:Key="Ab.FirmwareCheck">未确认固件 · 请手动选择本次 app.dcf，核对端口后开始</system:String>
+    <system:String x:Key="Ab.FirmwareCheck">未确认固件 · 请核对所选固件及串口</system:String>
+    <system:String x:Key="Ab.CancelledSelection">已取消选择固件</system:String>
+    <system:String x:Key="Ab.NeedDownloader">请在蓝讯工具链配置中选择 Downloader</system:String>
     <system:String x:Key="Ab.Restore">下载成功后恢复原串口与日志</system:String>
     <system:String x:Key="Ab.Remember">记住最近工程和编译目标</system:String>
     <system:String x:Key="Ab.Save">验证并保存</system:String>
@@ -313,7 +321,7 @@
     <system:String x:Key="Ab.SuccessPort">串口未恢复</system:String>
     <system:String x:Key="Ab.SuccessLog">请检查串口日志</system:String>
     <system:String x:Key="Ab.Error">任务中止</system:String>
-    <system:String x:Key="Ab.NoBuild">请先编译工程</system:String>
+    <system:String x:Key="Ab.NoBuild">请先编译，或使用“选择固件并烧录”</system:String>
     <system:String x:Key="Ab.Cached">已复用固件</system:String>
     <system:String x:Key="Ab.Changed">请重新选择串口</system:String>
     <system:String x:Key="Ab.CheckInputs">检查工程</system:String>
