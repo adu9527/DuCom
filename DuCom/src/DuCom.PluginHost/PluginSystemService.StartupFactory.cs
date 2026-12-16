@@ -18,13 +18,14 @@ public sealed partial class PluginSystemService
         }
 
         _initialized = true;
-        _factoryPacks = factoryPacks;
+        // Keep legacy AB records on disk for rollback, but never install or start them.
+        _factoryPacks = factoryPacks.Where(pack => pack.PluginId != RetiredAbId).ToArray();
         _registry.Load();
         _budget.Start();
         PruneLegacyFactoryBackups();
 
         HashSet<string> removedFactoryPlugins = new(_registry.Current.RemovedFactoryPlugins, StringComparer.Ordinal);
-        foreach (FactoryPackDefinition pack in factoryPacks)
+        foreach (FactoryPackDefinition pack in _factoryPacks)
         {
             if (removedFactoryPlugins.Contains(pack.PluginId))
             {
@@ -42,7 +43,7 @@ public sealed partial class PluginSystemService
 
         RecoverStartupAttempts();
 
-        foreach (PluginRegistryEntry entry in _registry.Current.Plugins.Values.Where(entry => entry.Enabled).ToList())
+        foreach (PluginRegistryEntry entry in _registry.Current.Plugins.Values.Where(entry => entry.Enabled && entry.Id != RetiredAbId).ToList())
         {
             if (_registry.Current.SafeStartAllPlugins)
             {
@@ -206,7 +207,7 @@ public sealed partial class PluginSystemService
         {
             foreach ((string id, PluginRegistryEntry entry) in data.Plugins.ToList())
             {
-                if (entry.PendingUpdate is not { RequiresPermissionConsent: false } pending) continue;
+                if (id == RetiredAbId || entry.PendingUpdate is not { RequiresPermissionConsent: false } pending) continue;
                 InstalledVersionRecord? target = entry.InstalledVersions.FirstOrDefault(version => version.Version == pending.Version);
                 if (target is null)
                 {
@@ -241,6 +242,7 @@ public sealed partial class PluginSystemService
     {
         foreach ((string id, PluginRegistryEntry entry) in _registry.Current.Plugins.ToList())
         {
+            if (id == RetiredAbId) continue;
             if (entry.LastAttempt is { EndedCleanly: null or false } attempt
                 && !string.Equals(attempt.HostRunId, _registry.HostRunId, StringComparison.Ordinal))
             {
@@ -551,12 +553,13 @@ public sealed partial class PluginSystemService
     }
 
     /// <summary>Built-in plugins that stay installed but off on first run. The background image and
-    /// the stopwatch define the empty workspace and start on their own; these five are
+    /// the stopwatch define the empty workspace and start on their own; the following are
     /// opt-in so the idle baseline stays small and their memory cost is a conscious choice.
     /// Any other factory or third-party pack keeps the historical default-on behavior.
     /// </summary>
     internal static bool IsEnabledOnFirstInstall(string pluginId) =>
-        pluginId is not ("com.ducom.log-package"
+        pluginId is not ("com.ducom.ab-toolchain"
+            or "com.ducom.log-package"
             or "com.ducom.checksum"
             or "com.ducom.production"
             or "com.ducom.crc"

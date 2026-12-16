@@ -15,6 +15,7 @@ public partial class MainViewModel
     private static readonly TimeSpan ProvisionalPortWindow = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ProvisionalConfirmDelay = TimeSpan.FromMilliseconds(600);
 
+    private readonly SerialDeviceEpochs _deviceEpochs = new();
     private bool _rebuildingPortItems;
     private string[] _livePortNames = [];
     private string[] _provisionalPortNames = [];
@@ -49,6 +50,8 @@ public partial class MainViewModel
         // not confirm yet.
         PortDiscoverySnapshot discovered = MergeProvisionalPorts(live);
         _livePortNames = live.Names;
+        _deviceEpochs.Refresh(live.Names.Select(name => (name,
+            live.Details.TryGetValue(name, out var detail) ? detail.DeviceInstanceId : string.Empty)));
         // The watchdog usually observes no change. Avoid clearing the bound list
         // (and its selection) every two seconds just because a new snapshot exists.
         bool changed = !SameDiscoveredPorts(

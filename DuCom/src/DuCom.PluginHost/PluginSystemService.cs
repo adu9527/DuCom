@@ -156,6 +156,7 @@ public sealed partial class PluginSystemService : IAsyncDisposable
         _budget.Recovered += LogBudgetRecovered;
     }
 
+    private const string RetiredAbId = "com.ducom.ab-toolchain";
     public static readonly IReadOnlyList<string> FactoryIds =
     [
         "com.ducom.background-image",

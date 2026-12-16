@@ -38,7 +38,7 @@ public sealed partial class PluginSystemService
 
     private async Task<PluginStartOutcome> StartRegisteredWithOutcomeLockedAsync(string pluginId)
     {
-        if (Volatile.Read(ref _autoRestartShutdown) != 0
+        if (pluginId == RetiredAbId || Volatile.Read(ref _autoRestartShutdown) != 0
             || !_registry.Current.Plugins.TryGetValue(pluginId, out PluginRegistryEntry? entry)
             || !entry.Enabled || entry.FaultDisabled is not null || _registry.Current.SafeStartAllPlugins)
         {
@@ -366,6 +366,7 @@ public sealed partial class PluginSystemService
 
     public PluginRuntimeController? GetOrCreateController(string pluginId)
     {
+        if (pluginId == RetiredAbId) return null;
         PluginRuntimeController? Reject(string reason)
         {
             _startupRejections[pluginId] = reason;
@@ -508,6 +509,7 @@ public sealed partial class PluginSystemService
         List<PluginManagerRow> rows = [];
         foreach ((string id, PluginRegistryEntry entry) in _registry.Current.Plugins)
         {
+            if (id == RetiredAbId) continue;
             PluginRuntimeController? controller = null;
             lock (_controllers)
             {

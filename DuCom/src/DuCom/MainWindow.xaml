@@ -28,6 +28,7 @@
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <converters:EqualityConverter x:Key="EqualityConverter" />
+        <local:AbWidthConverter x:Key="AbWidth"/>
         <converters:EqualityMultiConverter x:Key="EqualityMultiConverter" />
     </ui:FluentWindow.Resources>
 
@@ -65,6 +66,7 @@
                         VerticalAlignment="Center"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         Orientation="Horizontal">
+                <StackPanel x:Name="AbMenus" Orientation="Horizontal">
                 <Button x:Name="FileMenuButton"
                         Style="{StaticResource Style.TopNavButton}"
                         Click="TopMenuButton_Click"
@@ -173,6 +175,15 @@
                             <MenuItem Command="{Binding ShowHighlightFilterRulesCommand}" Header="{DynamicResource Menu.Tools.HighlightFilter}" />
                             <MenuItem Command="{Binding ShowLogFilterCommand}" Header="{DynamicResource Menu.Tools.LogFilter}" />
                             <MenuItem Command="{Binding ShowLogAnalyzerCommand}" Header="{DynamicResource Menu.Tools.LogAnalyzer}" />
+                            <MenuItem Header="{DynamicResource Ab.Tools}" SubmenuOpened="AbTools_Opened">
+                                <MenuItem Command="{Binding AbOpenCommand}" Header="{DynamicResource Ab.Open}" />
+                                <MenuItem Header="{DynamicResource Ab.Recent}" />
+                                <MenuItem Command="{Binding AbCloseCommand}" IsEnabled="{Binding HasAbProject}" Header="{DynamicResource Ab.Close}" />
+                                <Separator />
+                                <MenuItem Header="{DynamicResource Ab.EnableFlash}" IsCheckable="True" IsChecked="{Binding AbFlashEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleAbFlash}" ToolTip="{DynamicResource Ab.FlashToggleHint}" />
+                                <MenuItem Command="{Binding AbSetupCommand}" Header="{DynamicResource Ab.Settings}" />
+                                <MenuItem Command="{Binding AbRecoverCommand}" Header="{DynamicResource Ab.Recover}" Visibility="{Binding AbRecoveryNeeded, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            </MenuItem>
                             <MenuItem Command="{Binding ShowCommandGroupsCommand}" Header="{DynamicResource Menu.Tools.Commands}" />
                             <MenuItem Command="{Binding ShowToolCenterCommand}" CommandParameter="send-history" Header="{DynamicResource Menu.Tools.SendHistory}" />
                         </ContextMenu>
@@ -204,16 +215,134 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Margin="6,0,0,0"
-                        Style="{StaticResource Style.TopNavButton}"
-                        Command="{Binding ShowLogPackageCommand}"
-                        Visibility="{Binding IsLogPackagePluginActive, Converter={StaticResource BooleanToVisibilityConverter}}"
-                        Content="{DynamicResource LogPackage.Entry}"
-                        ToolTip="{DynamicResource LogPackage.EntryHint}" />
+                </StackPanel>
+                <Grid x:Name="AbStrip" Margin="6,0,0,0" Height="{Binding ActualHeight, ElementName=AboutMenuButton}" ClipToBounds="True"
+                      Visibility="{Binding HasAbProject, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid.MaxWidth><MultiBinding Converter="{StaticResource AbWidth}">
+                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Window}" />
+                        <Binding Path="ActualWidth" ElementName="AbTrailing" />
+                        <Binding Path="ActualWidth" ElementName="AbPackage" />
+                        <Binding Path="ActualWidth" ElementName="AbMenus" />
+                    </MultiBinding></Grid.MaxWidth>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MaxWidth="215"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="2*" MaxWidth="455"/></Grid.ColumnDefinitions>
+                    <Border BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Brush.PanelBorder}" Margin="0,5,0,5"/>
+                    <Button Style="{StaticResource Style.TopNavButton}" Click="AbProject_Click" ToolTip="{Binding AbProjectPath}" HorizontalContentAlignment="Stretch" Padding="8,0">
+                        <DockPanel><TextBlock DockPanel.Dock="Right" Text=" ▾"/><TextBlock DockPanel.Dock="Right" Text="{Binding AbTargetName}"/><TextBlock DockPanel.Dock="Right" Text=" / "/><TextBlock Text="{Binding AbRemark}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></DockPanel>
+                    </Button>
+                    <Button Grid.Column="1" Padding="6,0" Command="{Binding RunAbCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Style.TopNavButton}">
+                                <Setter Property="Content" Value="{DynamicResource Ab.Build}" />
+                                <Setter Property="ToolTip" Value="{DynamicResource Ab.FlashToggleHint}" />
+                                <Setter Property="CommandParameter" Value="build" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AbFlashEnabled}" Value="True">
+                                        <Setter Property="Content" Value="{DynamicResource Ab.Quick}" />
+                                        <Setter Property="ToolTip" Value="{DynamicResource Ab.Flash}" />
+                                        <Setter Property="CommandParameter" Value="flash" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding AbEraseOnce}" Value="True">
+                                        <Setter Property="Content" Value="{DynamicResource Ab.EraseQuick}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="ToolTip" Value="{DynamicResource Ab.EraseHint}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Grid.Column="2" Style="{StaticResource Style.TopNavButton}" Content="▾" Padding="4,0" MinWidth="19" Click="TopMenuButton_Click" AutomationProperties.Name="{DynamicResource Ab.Tools}">
+                        <Button.ContextMenu><ContextMenu Placement="Bottom">
+                            <MenuItem Header="{DynamicResource Ab.EnableFlash}" IsCheckable="True" IsChecked="{Binding AbFlashEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleAbFlash}" ToolTip="{DynamicResource Ab.FlashToggleHint}" />
+                            <Separator/>
+                            <MenuItem Command="{Binding RunAbCommand}" CommandParameter="build" Header="{DynamicResource Ab.Build}" />
+                            <MenuItem Command="{Binding RunAbCommand}" CommandParameter="rebuild" Header="{DynamicResource Ab.Rebuild}" />
+                            <MenuItem Header="{DynamicResource Ab.EraseOnce}" IsCheckable="True" StaysOpenOnClick="True"
+                                      IsChecked="{Binding AbEraseOnce, Mode=TwoWay}" IsEnabled="{Binding CanToggleAbFlash}"
+                                      Visibility="{Binding AbFlashEnabled, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                      ToolTip="{DynamicResource Ab.EraseHint}" />
+                            <MenuItem Command="{Binding RunAbCommand}" CommandParameter="only" Visibility="{Binding AbFlashEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <MenuItem.Header>
+                                    <TextBlock>
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{DynamicResource Ab.Only}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding AbEraseOnce}" Value="True">
+                                                        <Setter Property="Text" Value="{DynamicResource Ab.EraseOnly}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </MenuItem.Header>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem Command="{Binding AbFolderCommand}" Header="{DynamicResource Ab.Output}" />
+                            <MenuItem Command="{Binding AbSetupCommand}" Header="{DynamicResource Ab.Settings}" />
+                        </ContextMenu></Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="AbPauseButton" Grid.Column="3" Width="28" Height="28" MinWidth="28" Padding="0" Margin="3,0"
+                            Style="{StaticResource Style.TopNavButton}" Command="{Binding AbPauseCommand}" IsEnabled="{Binding AbCanPause}"
+                            ToolTipService.ShowOnDisabled="True" ToolTip="{Binding AbPauseHint}" AutomationProperties.Name="{Binding AbPauseHint}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="HitArea" Background="Transparent" CornerRadius="6">
+                                    <Grid Width="22" Height="22" IsHitTestVisible="False">
+                                        <Ellipse x:Name="Track" Margin="1.5" Stroke="{DynamicResource Brush.TextSecondary}" StrokeThickness="1.5" Opacity="0.6"/>
+                                        <Path x:Name="Arc" Data="M 11,1.5 A 9.5,9.5 0 0 1 20.5,11" Stroke="{DynamicResource Brush.Accent}"
+                                              StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed">
+                                            <Path.RenderTransform><RotateTransform CenterX="11" CenterY="11"/></Path.RenderTransform>
+                                        </Path>
+                                        <Path x:Name="Glyph" Fill="{DynamicResource Brush.TextSecondary}" Data="M 7.5,7 H 10 V 15 H 7.5 Z M 12,7 H 14.5 V 15 H 12 Z"/>
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsEnabled" Value="True">
+                                        <Setter TargetName="Glyph" Property="Fill" Value="{DynamicResource Brush.Accent}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HitArea" Property="Background" Value="{DynamicResource Brush.PanelBorder}"/></Trigger>
+                                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Glyph" Property="Opacity" Value="0.55"/></Trigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Paused">
+                                        <Setter TargetName="Glyph" Property="Data" Value="M 8.5,6.5 L 15.5,11 L 8.5,15.5 Z"/>
+                                        <Setter TargetName="Track" Property="Stroke" Value="{DynamicResource Brush.Accent}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Wait">
+                                        <Setter TargetName="Glyph" Property="Data" Value="M 7.5,7.5 H 14.5 V 14.5 H 7.5 Z"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Busy"><Setter TargetName="Glyph" Property="Opacity" Value="0.45"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Success"><Setter TargetName="Track" Property="Stroke" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Error"><Setter TargetName="Track" Property="Stroke" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AbIconSpinning}" Value="True">
+                                        <Setter TargetName="Track" Property="Opacity" Value="0.25"/>
+                                        <Setter TargetName="Arc" Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding AbIconSpinning}" Value="True"/>
+                                            <Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+                                            <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <MultiDataTrigger.EnterActions>
+                                            <BeginStoryboard x:Name="AbSpin">
+                                                <Storyboard><DoubleAnimation Storyboard.TargetName="Arc" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1.1" RepeatBehavior="Forever"/></Storyboard>
+                                            </BeginStoryboard>
+                                        </MultiDataTrigger.EnterActions>
+                                        <MultiDataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="AbSpin"/></MultiDataTrigger.ExitActions>
+                                    </MultiDataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <TextBlock Grid.Column="4" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Fs.Small}" Foreground="{DynamicResource Brush.TextPrimary}" Text="{Binding AbProgress}" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.ToolTip><ToolTip MaxWidth="560"><StackPanel><TextBlock Text="{Binding AbProgress}" TextWrapping="Wrap"/><TextBlock Text="{Binding AbDetail}" TextWrapping="Wrap" Opacity="0.75"/></StackPanel></ToolTip></TextBlock.ToolTip>
+                    </TextBlock>
+                </Grid>
+                <Button x:Name="AbPackage" Margin="6,0,0,0" Style="{StaticResource Style.TopNavButton}" Command="{Binding ShowLogPackageCommand}" Visibility="{Binding IsLogPackagePluginActive, Converter={StaticResource BooleanToVisibilityConverter}}" Content="{DynamicResource LogPackage.Entry}" ToolTip="{DynamicResource LogPackage.EntryHint}" />
              </StackPanel>
             </ui:TitleBar.Header>
             <ui:TitleBar.TrailingContent>
-                <StackPanel Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel x:Name="AbTrailing" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <StackPanel Margin="0,0,12,0"
                              VerticalAlignment="Center"
                              Orientation="Horizontal"

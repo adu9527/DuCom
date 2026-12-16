@@ -108,7 +108,7 @@ public sealed class SessionWorkspaceStartupTests
         workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
     });
 
-    private static SessionWorkspaceViewModel CreateWorkspace(HashSet<string> visible, List<string> created) => new(new SessionWorkspaceCallbacks(
+    internal static SessionWorkspaceViewModel CreateWorkspace(HashSet<string> visible, List<string> created) => new(new SessionWorkspaceCallbacks(
         () => new ApplicationSessionDefaults(115200, 8, System.IO.Ports.StopBits.One, System.IO.Ports.Parity.None,
             System.IO.Ports.Handshake.None, "utf-8", ReceiveDisplayMode.Str, false, false, "", 10, false, 16, "{PortName}",
             false, "", "HH:mm:ss", SendMode.Str, NewlinePolicy.None, false),

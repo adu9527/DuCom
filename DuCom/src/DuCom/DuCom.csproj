@@ -2,12 +2,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DuCom.Core\DuCom.Core.csproj" />
+    <ProjectReference Include="..\DuCom.Control\DuCom.Control.csproj" />
     <ProjectReference Include="..\DuCom.Plugin.Sdk\DuCom.Plugin.Sdk.csproj" />
     <ProjectReference Include="..\DuCom.PluginHost\DuCom.PluginHost.csproj" />
     <ProjectReference Include="..\DuCom.Plugins.BackgroundImage\DuCom.Plugins.BackgroundImage.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\DuCom.Plugins.LogPackage\DuCom.Plugins.LogPackage.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\DuCom.Plugins.Timer\DuCom.Plugins.Timer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\DuCom.Plugins.Checksum\DuCom.Plugins.Checksum.csproj" ReferenceOutputAssembly="false" />
+    <Compile Remove="ViewModels\MainViewModel.AbInspection.cs" />
+    <!-- Native AB toolchain. Do not load an SDK plug-in or materialize a factory pack. -->
+    <Compile Include="..\DuCom.Plugins.Ab\Ab*.cs" Link="Services\Ab\%(Filename)%(Extension)" />
     <ProjectReference Include="..\DuCom.Plugins.Crc\DuCom.Plugins.Crc.csproj" />
     <ProjectReference Include="..\DuCom.Plugins.Production\DuCom.Plugins.Production.csproj" />
     <ProjectReference Include="..\DuCom.Plugins.Audio\DuCom.Plugins.Audio.csproj" />

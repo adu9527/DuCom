@@ -143,6 +143,11 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
+        try { viewModel.InitializeAbToolchain(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Program.DiagnosticLog?.Warning("[AB] native.restore_failed " + ex.GetType().Name);
+        }
         try
         {
             await viewModel.Workspace.RestorePersistedSessionsAsync();
@@ -188,7 +193,7 @@ public partial class MainWindow : FluentWindow
 
     protected override async void OnClosing(CancelEventArgs e)
     {
-        if (!_forceExit && DataContext is MainViewModel { CloseToTaskbar: true })
+        if (!_forceExit && DataContext is MainViewModel { CloseToTaskbar: true } activeVm && !activeVm.RunAbCommand.IsRunning)
         {
             e.Cancel = true;
             WindowState = WindowState.Minimized;
@@ -208,10 +213,12 @@ public partial class MainWindow : FluentWindow
         }
 
         _shutdownStarted = true;
+        // Keep the dispatcher alive for the download window's final messages.
+        IsEnabled = false;
+        if (DataContext is MainViewModel abVm) await abVm.StopAbForExitAsync();
         Program.BeginShutdown();
         long shutdownStart = Stopwatch.GetTimestamp();
         Program.DiagnosticLog?.Information("Main window shutdown started.");
-        IsEnabled = false;
         Hide();
         try
         {

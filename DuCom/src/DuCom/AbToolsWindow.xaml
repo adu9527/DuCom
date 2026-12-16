@@ -1,0 +1,15 @@
+<Window x:Class="DuCom.AbToolsWindow" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="620" SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize" Title="{DynamicResource Ab.Settings}" Background="{DynamicResource Brush.ShellSurface}" Foreground="{DynamicResource Brush.TextPrimary}">
+ <StackPanel Margin="24,20,24,22">
+  <TextBlock FontSize="18" FontWeight="SemiBold" Text="{DynamicResource Ab.Settings}"/>
+  <TextBlock Margin="0,6,0,18" Foreground="{DynamicResource Brush.TextSecondary}" Text="{DynamicResource Ab.Scope}" TextWrapping="Wrap"/>
+  <TextBlock Text="Code::Blocks"/>
+  <DockPanel Margin="0,6,0,16"><Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{DynamicResource Ab.Browse}" Click="BrowseIde"/><TextBox x:Name="Ide" VerticalContentAlignment="Center"/></DockPanel>
+  <TextBlock Text="Downloader"/>
+  <DockPanel Margin="0,6,0,16"><Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{DynamicResource Ab.Browse}" Click="BrowseTool"/><TextBox x:Name="Tool" VerticalContentAlignment="Center"/></DockPanel>
+  <CheckBox x:Name="EnableFlash" Content="{DynamicResource Ab.EnableFlash}" Margin="0,3"/>
+  <TextBlock Text="{DynamicResource Ab.FlashToggleHint}" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="22,0,0,8"/>
+  <CheckBox x:Name="RestorePort" Content="{DynamicResource Ab.Restore}" IsEnabled="{Binding IsChecked, ElementName=EnableFlash}" Margin="0,3"/>
+  <CheckBox x:Name="Remember" Content="{DynamicResource Ab.Remember}" Margin="0,3"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0"><Button IsCancel="True" MinWidth="80" Content="{DynamicResource Ab.Cancel}"/><Button IsDefault="True" Margin="10,0,0,0" MinWidth="96" Content="{DynamicResource Ab.Save}" Click="Save"/></StackPanel>
+ </StackPanel>
+</Window>

@@ -10,6 +10,19 @@ public sealed class SerialLeaseCoordinator
     private readonly Dictionary<string, SemaphoreSlim> _operationGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly AsyncLocal<string?> _ownerLease = new();
 
+    // Query membership independently of the caller's AsyncLocal owner. Never expose lease identities.
+    public bool[] SnapshotHeldPorts(string[] ports)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        string[] names = Array.ConvertAll(ports, Normalize);
+        bool[] held = new bool[names.Length];
+        lock (_gate)
+        {
+            for (int i = 0; i < names.Length; i++) held[i] = _byPort.ContainsKey(names[i]);
+        }
+        return held;
+    }
+
     public bool CanUse(string port)
     {
         lock (_gate) return !_byPort.TryGetValue(Normalize(port), out SerialLeaseSnapshot? lease) || lease.LeaseId == _ownerLease.Value;

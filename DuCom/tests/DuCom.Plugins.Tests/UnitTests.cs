@@ -544,6 +544,7 @@ public sealed class PluginDefaultActivationTests
     [Theory]
     [InlineData("com.ducom.background-image", true)]
     [InlineData("com.ducom.timer", true)]
+    [InlineData("com.ducom.ab-toolchain", false)]
     [InlineData("com.ducom.log-package", false)]
     [InlineData("com.ducom.checksum", false)]
     [InlineData("com.ducom.production", false)]

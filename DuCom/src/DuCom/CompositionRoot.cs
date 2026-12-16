@@ -33,6 +33,7 @@ internal sealed class CompositionRoot : IAsyncDisposable
                 () => Math.Max(1, mainViewModel!.PrivateMemoryThresholdMiB) * 1024L * 1024L,
                 SerialTraffic), _serialLeases));
         _mainViewModel = mainViewModel;
+        _mainViewModel.AbLeases = _serialLeases;
         PrivateMemoryMonitorService memoryMonitor = new(
             () => _mainViewModel.PrivateMemoryMonitorEnabled,
             () => Math.Max(1, _mainViewModel.PrivateMemoryThresholdMiB),
