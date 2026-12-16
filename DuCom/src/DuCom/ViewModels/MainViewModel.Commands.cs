@@ -71,11 +71,38 @@ public partial class MainViewModel
     private static void OpenUrl(string url) =>
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
-    [RelayCommand]
-    private void ToggleSidebar() => IsSidebarVisible = !IsSidebarVisible;
+    private global::DuCom.Automation.CommandRegistry? _controlCommands;
+    internal global::DuCom.Automation.CommandRegistry ControlCommands
+    {
+        get
+        {
+            if (_grant is { IsEnabled: false }) DropGrant();
+            return _controlCommands ??= CreateControlRegistry(this);
+        }
+    }
+
+    private Func<SerialSnapshot>? _serialCapture;
+    internal void EnableSerialSnapshotQueries(Func<SerialSnapshot> capture)
+    {
+        _serialCapture = capture;
+        _controlCommands = CreateControlRegistry(this, capture);
+    }
+
+    internal static global::DuCom.Automation.CommandRegistry CreateControlRegistry(
+        ApplicationSettingsViewModel settings, Func<SerialSnapshot>? capture = null, ILogPageSource? logs = null) => new([
+        global::DuCom.Automation.ViewCommands.Sidebar(() => settings.IsSidebarVisible, value => settings.IsSidebarVisible = value),
+        BottomSendViewCommand.Create(() => settings.IsBottomSendVisible, value => settings.IsBottomSendVisible = value),
+        .. DisplaySettingCommands.Create(settings),
+        .. capture is null ? Array.Empty<global::DuCom.Automation.CommandSpec>() : SerialSnapshotCommands.Create(capture),
+        .. logs is null ? Array.Empty<global::DuCom.Automation.CommandSpec>() : LogPageCommands.Create(logs, new())
+    ]);
 
     [RelayCommand]
-    private void ToggleBottomSend() => IsBottomSendVisible = !IsBottomSendVisible;
+    private void ToggleSidebar() => ControlCommands.Dispatch(global::DuCom.Automation.Request.Create("view.sidebar", IsSidebarVisible ? "off" : "on"));
+
+    [RelayCommand]
+    private void ToggleBottomSend() => ControlCommands.Dispatch(global::DuCom.Automation.Request.Create(
+        BottomSendViewCommand.Id, IsBottomSendVisible ? "off" : "on"));
 
     [RelayCommand]
     private void ToggleFollowEnd()

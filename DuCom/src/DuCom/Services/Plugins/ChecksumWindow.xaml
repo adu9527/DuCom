@@ -4,7 +4,7 @@
  xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
   Title="校验码查询工具" Icon="/DuCom;component/Assets/DuCom.ico" Width="700" Height="480" MinWidth="600" MinHeight="460"
  WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource Brush.ShellSurface}"
- FontFamily="Segoe UI, Microsoft YaHei UI" Foreground="{DynamicResource Brush.TextPrimary}"
+ FontFamily="{DynamicResource Font.Ui}" Foreground="{DynamicResource Brush.TextPrimary}"
  WindowStartupLocation="CenterScreen" AllowDrop="True"
  PreviewDragOver="Window_DragOver" PreviewDragLeave="Window_DragLeave" PreviewDrop="Window_Drop">
  <shell:WindowChrome.WindowChrome>
@@ -14,7 +14,7 @@
   <BooleanToVisibilityConverter x:Key="BooleanVisibility"/>
 
   <Style x:Key="QuietButton" TargetType="Button">
-   <Setter Property="Height" Value="40"/><Setter Property="Padding" Value="16,0"/><Setter Property="Background" Value="{DynamicResource Brush.PanelBorder}"/>
+   <Setter Property="Height" Value="40"/><Setter Property="Padding" Value="16,0"/><Setter Property="Background" Value="{DynamicResource Brush.ControlSurface}"/>
    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.PanelBorder}"/><Setter Property="BorderThickness" Value="0"/>
    <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -24,7 +24,7 @@
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.ControlHover}"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.ControlPressed}"/></Trigger>
-     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.4"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.45"/></Trigger>
      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.ControlHover}"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
@@ -54,9 +54,9 @@
      <Path x:Name="ClosePath" Data="M 0,0 L 9,9 M 9,0 L 0,9" Width="10" Height="10" Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.2"/>
     </Border>
     <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CloseChrome" Property="Background" Value="#382027"/><Setter TargetName="ClosePath" Property="Stroke" Value="#F87171"/></Trigger>
-     <Trigger Property="IsPressed" Value="True"><Setter TargetName="CloseChrome" Property="Background" Value="#4D242D"/></Trigger>
-     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ClosePath" Property="Stroke" Value="#F87171"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CloseChrome" Property="Background" Value="{DynamicResource Brush.WindowCloseHover}"/><Setter TargetName="ClosePath" Property="Stroke" Value="White"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="CloseChrome" Property="Background" Value="{DynamicResource Brush.WindowClosePressed}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ClosePath" Property="Stroke" Value="{DynamicResource Brush.Accent}"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -75,7 +75,7 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="LabelText" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-  <Style x:Key="ValueText" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/><Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+  <Style x:Key="ValueText" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/><Setter Property="FontFamily" Value="{DynamicResource Font.Mono}"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
   <!-- Isolate the original tool from DuCom's implicit control styles. -->
   <Style TargetType="TextBlock"/>
   <Style TargetType="Border"/>
@@ -119,14 +119,14 @@
    <Button x:Name="OpenButton" Grid.Column="2" Style="{StaticResource OpenFirmwareButton}" Content="打开固件" Click="Open_Click" IsEnabled="{Binding CanOpen}" ToolTip="Ctrl+O"/>
   </Grid>
   <Grid Grid.Row="2" Margin="24,0">
-   <Border x:Name="InformationCard" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{DynamicResource Brush.PanelSurface}" BorderBrush="{DynamicResource Brush.PanelBorder}" BorderThickness="1" CornerRadius="12" Padding="24">
+   <Border x:Name="InformationCard" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{DynamicResource Brush.PanelRaised}" BorderBrush="{DynamicResource Brush.PanelBorder}" BorderThickness="1" CornerRadius="12" Padding="24">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="58"/><RowDefinition Height="Auto"/><RowDefinition Height="2*" MinHeight="132"/></Grid.RowDefinitions>
      <Grid><TextBlock Text="固件校验码" Style="{StaticResource LabelText}"/>
       <Button x:Name="CopyButton" HorizontalAlignment="Right" Style="{StaticResource QuietButton}" Background="Transparent" Foreground="{DynamicResource Brush.TextMuted}" BorderThickness="0" Height="24" Padding="8,0" IsEnabled="{Binding IsLoaded}" Click="Copy_Click" AutomationProperties.Name="复制校验码">
        <StackPanel Orientation="Horizontal"><Path Data="M 5,3 L 13,3 L 13,13 L 5,13 Z M 2,10 L 2,0 L 10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.1" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{Binding CopyText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="12" VerticalAlignment="Center"/></StackPanel>
       </Button>
      </Grid>
-     <TextBox x:Name="CrcText" Grid.Row="1" Text="{Binding FirmwareChecksum, Mode=OneWay}" Style="{StaticResource ChecksumValue}" FontFamily="Cascadia Mono, Consolas, Microsoft YaHei UI" FontSize="32" FontWeight="SemiBold" Margin="0,8,0,12" VerticalAlignment="Center"
+     <TextBox x:Name="CrcText" Grid.Row="1" Text="{Binding FirmwareChecksum, Mode=OneWay}" Style="{StaticResource ChecksumValue}" FontFamily="{DynamicResource Font.Mono}" FontSize="32" FontWeight="SemiBold" Margin="0,8,0,12" VerticalAlignment="Center"
               IsReadOnly="True" IsReadOnlyCaretVisible="False" FocusVisualStyle="{x:Null}" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="0"
               TextWrapping="NoWrap" VerticalContentAlignment="Center" HorizontalContentAlignment="Left"
               SelectionBrush="{DynamicResource Brush.Accent}" SelectionOpacity="0.35" IsInactiveSelectionHighlightEnabled="True"

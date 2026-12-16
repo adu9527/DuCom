@@ -16,9 +16,11 @@ internal static class PluginVisualTheme
         // Pixel snapping is inherited. Keep rounded borders and vector icons antialiased.
         root.SnapsToDevicePixels = false;
         // Ideal 亚像素渲染：Display 模式把文字按像素网格对齐，是高分屏上“像素感”的直接来源。
-        TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
-        TextOptions.SetTextRenderingMode(root, TextRenderingMode.ClearType);
-        TextElement.SetFontFamily(root, new FontFamily("Segoe UI, Microsoft YaHei UI"));
+        // Keep host and plugin text crisp and consistent with the main window.
+        TextOptions.SetTextFormattingMode(root, TextFormattingMode.Display);
+        TextOptions.SetTextRenderingMode(root, TextRenderingMode.Auto);
+        RenderOptions.SetClearTypeHint(root, ClearTypeHint.Enabled);
+        TextElement.SetFontFamily(root, new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"));
         TextElement.SetFontWeight(root, FontWeights.Normal);
         // 跟随密度档位（1K/2K/4K）的基准字号，而不是写死的 14。
         // 插件工具窗统一在密度档位基础上加 2px：窗内控件多而密，基准字号比主窗大一号才协调。

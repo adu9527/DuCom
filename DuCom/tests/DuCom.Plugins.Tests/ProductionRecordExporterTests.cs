@@ -198,7 +198,7 @@ public sealed class ProductionRecordExporterTests : IDisposable
     {
         using FileStream stream = File.OpenRead(xlsxPath);
         using ZipArchive archive = new(stream, ZipArchiveMode.Read);
-        ZipArchiveEntry entry = Assert.Single(archive.Entries.Where(e => e.FullName == name));
+        ZipArchiveEntry entry = Assert.Single(archive.Entries, e => e.FullName == name);
         using StreamReader reader = new(entry.Open(), Encoding.UTF8);
         return reader.ReadToEnd();
     }

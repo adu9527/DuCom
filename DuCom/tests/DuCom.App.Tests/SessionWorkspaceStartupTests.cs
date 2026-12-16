@@ -127,9 +127,9 @@ public sealed class SessionWorkspaceStartupTests
     {
         public SerialPortSettings Settings { get; set; } = SerialPortSettings.Default("COM1");
         private bool _open;
-        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            switch (method?.Name)
+            switch (targetMethod?.Name)
             {
                 case "get_Settings": return Settings;
                 case "get_RuntimeId": return Settings.PortName;
@@ -140,7 +140,7 @@ public sealed class SessionWorkspaceStartupTests
                 case "DisposeAsync": return ValueTask.CompletedTask;
                 case "add_Warning":
                 case "remove_Warning": return null;
-                default: throw new NotSupportedException(method?.Name);
+                default: throw new NotSupportedException(targetMethod?.Name);
             }
         }
     }

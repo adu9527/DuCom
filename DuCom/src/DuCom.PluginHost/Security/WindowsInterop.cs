@@ -66,6 +66,16 @@ internal static class WindowsInterop
     [DllImport("kernel32.dll")]
     internal static extern ushort ResumeThread(IntPtr thread);
 
+    [DllImport("kernel32.dll")]
+    internal static extern void DeleteProcThreadAttributeList(IntPtr list);
+
+    [DllImport("advapi32.dll")]
+    internal static extern IntPtr FreeSid(IntPtr sid);
+
+    [DllImport("kernel32.dll",SetLastError=true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool TerminateProcess(IntPtr process,uint exitCode);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern int WaitForSingleObject(IntPtr handle, int milliseconds);
 

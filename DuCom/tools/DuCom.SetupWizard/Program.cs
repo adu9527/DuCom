@@ -331,7 +331,8 @@ internal static class Program
                 }
                 catch (Exception) when (attempt < 3)
                 {
-                    await Task.Delay(250);
+                    // Finish bounded cleanup even when installation was cancelled.
+                    await Task.Delay(250, CancellationToken.None);
                 }
                 catch (Exception) { }
             }
@@ -553,7 +554,7 @@ internal sealed class SetupForm : Form
         return button;
     }
 
-    private Control BuildBanner()
+    private TableLayoutPanel BuildBanner()
     {
         TableLayoutPanel banner = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
             BackColor = Banner, Margin = Padding.Empty, Padding = new Padding(ScaleLogical(24), 0, ScaleLogical(28), 0) };
@@ -684,7 +685,7 @@ internal sealed class SetupForm : Form
     /// Light pages (destination, progress, complete) hold one short block; centring it keeps the
     /// window from looking like a mostly empty sheet of paper.
     /// </summary>
-    private static Control Centered(Control content)
+    private static TableLayoutPanel Centered(Control content)
     {
         TableLayoutPanel wrapper = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Surface };
         wrapper.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -851,7 +852,7 @@ internal sealed class SetupForm : Form
         _next.Invalidate();
     }
 
-    private Control BuildDestinationEditor()
+    private TableLayoutPanel BuildDestinationEditor()
     {
         TableLayoutPanel form = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Surface };
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -875,7 +876,7 @@ internal sealed class SetupForm : Form
         return form;
     }
 
-    private Control BuildUninstallNotice()
+    private TableLayoutPanel BuildUninstallNotice()
     {
         TableLayoutPanel form = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Surface };
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -895,7 +896,7 @@ internal sealed class SetupForm : Form
         return form;
     }
 
-    private Control BuildLicense()
+    private TableLayoutPanel BuildLicense()
     {
         TableLayoutPanel area = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Surface };
         area.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -922,7 +923,7 @@ internal sealed class SetupForm : Form
         return area;
     }
 
-    private Control BuildProgress()
+    private TableLayoutPanel BuildProgress()
     {
         TableLayoutPanel area = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Surface };
         area.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -941,7 +942,7 @@ internal sealed class SetupForm : Form
         return area;
     }
 
-    private Control BuildComplete()
+    private TableLayoutPanel BuildComplete()
     {
         TableLayoutPanel area = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Surface };
         area.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -964,7 +965,7 @@ internal sealed class SetupForm : Form
         return area;
     }
 
-    private Control BuildFailure()
+    private TableLayoutPanel BuildFailure()
     {
         TableLayoutPanel area = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Surface };
         area.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));

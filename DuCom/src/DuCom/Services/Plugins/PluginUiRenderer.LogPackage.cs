@@ -166,7 +166,7 @@ public static partial class PluginUiRenderer
         TextBox clock = new()
         {
             IsReadOnly = true,
-            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
             Tag = node?.FieldId ?? "currentTime",
         };
         System.Windows.Threading.DispatcherTimer timer = new(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(31) };

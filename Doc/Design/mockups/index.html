@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DuCom UI Redesign · HTML 复刻与 HIG 审查</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { background: #08090C; color: var(--text); }
+  .shell { display: grid; grid-template-columns: 248px 1fr; width: 100vw; height: 100vh; }
+  .side { background: #0D0F13; border-right: 1px solid #22262F; padding: 18px 12px 14px; display: flex; flex-direction: column; min-height: 0; }
+  .brand { padding: 4px 10px 16px; }
+  .brand .mark { display: flex; align-items: center; gap: 9px; font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+  .brand .logo { width: 26px; height: 26px; border-radius: 7px; background: #2563EB; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+  .brand .logo svg { width: 15px; height: 15px; }
+  .brand .sub { margin-top: 5px; font-size: 11px; color: #8D96A5; }
+  .nav-label { padding: 0 10px 6px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #6F7887; font-weight: 700; }
+  .nav { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+  .nav-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #B7BFCB; font-size: 13px; text-align: left; cursor: default; }
+  .nav-item:hover { background: #181B21; color: #F4F6FA; }
+  .nav-item.is-active { background: rgba(107,180,255,.13); border-color: rgba(107,180,255,.25); color: #F4F6FA; font-weight: 600; }
+  .nav-item .n { width: 19px; text-align: center; font-family: var(--font-mono); font-size: 10px; color: #6BB4FF; }
+  .nav-item .tag { margin-left: auto; font-size: 10px; color: #8D96A5; }
+  .side-foot { margin-top: auto; padding: 12px 6px 0; border-top: 1px solid #20242C; display: flex; flex-direction: column; gap: 7px; }
+  .side-foot a { color: #8D96A5; font-size: 11.5px; text-decoration: none; padding: 4px 4px; border-radius: 5px; }
+  .side-foot a:hover { color: #F4F6FA; background: #181B21; }
+  .side-note { padding: 0 6px; font-size: 10.5px; color: #6F7887; line-height: 1.6; }
+  .main { display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 18px; background: #0D0F13; border-bottom: 1px solid #22262F; min-height: 64px; }
+  .topbar .title { min-width: 0; }
+  .topbar h1 { margin: 0; font-family: var(--font-display); font-size: 16px; font-weight: 650; }
+  .topbar p { margin: 3px 0 0; font-size: 11.5px; color: #8D96A5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .controls { display: flex; align-items: center; gap: 8px; flex: none; }
+  .preset-group, .theme-group { display: inline-flex; align-items: center; padding: 3px; border-radius: 8px; background: #12151A; border: 1px solid #262B34; gap: 2px; }
+  .chip-btn { height: 28px; padding: 0 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #B7BFCB; font-size: 11.5px; cursor: default; white-space: nowrap; }
+  .chip-btn:hover { color: #F4F6FA; background: #181B21; }
+  .chip-btn.is-active { color: #F4F6FA; background: #20242C; border-color: #3C4350; font-weight: 600; }
+  .chip-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(107,180,255,.15), 0 0 0 1px #6BB4FF; }
+  .open-link { height: 32px; padding: 0 11px; border-radius: 7px; border: 1px solid #3C4350; background: #20242C; color: #F4F6FA; font-size: 11.5px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; }
+  .open-link:hover { background: #2A2F39; }
+  .stage-wrap { padding: 18px; overflow: auto; background: radial-gradient(1200px 520px at 70% -10%, rgba(107,180,255,.06), transparent 60%), #08090C; min-height: 0; }
+  .stage { display: flex; justify-content: center; align-items: flex-start; min-height: 100%; }
+  .frame-box { position: relative; flex: none; border-radius: 12px; overflow: hidden; box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 1px #2A2E36; background: #090A0D; }
+  .frame-box iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #090A0D; display: block; }
+  .hint-bar { position: absolute; right: 10px; bottom: 8px; z-index: 2; font-size: 10.5px; color: #8D96A5; background: rgba(9,10,13,.78); border: 1px solid #262B34; border-radius: 6px; padding: 3px 7px; pointer-events: none; }
+</style>
+</head>
+<body class="theme-dark">
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark">
+        <span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M3 8h6.5M3 11.5h8"/><circle cx="12.6" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg></span>
+        <span>DuCom Design</span>
+      </div>
+      <div class="sub">HTML 高保真复刻 · 可交互审阅</div>
+    </div>
+
+    <div class="nav-label">主应用</div>
+    <nav class="nav" id="navMain">
+      <button class="nav-item is-active" data-page="main"><span class="n">01</span>主窗口 · 串口日志<span class="tag">交互</span></button>
+      <button class="nav-item" data-page="settings"><span class="n">04</span>设置 · 双主题<span class="tag">交互</span></button>
+    </nav>
+
+    <div class="nav-label">插件界面 · 仅换皮肤</div>
+    <nav class="nav" id="navPlugins">
+      <button class="nav-item" data-page="plugins"><span class="n">05</span>插件皮肤与耳机产测</button>
+      <button class="nav-item" data-page="logpackage"><span class="n">07</span>日志打包</button>
+      <button class="nav-item" data-page="background"><span class="n">08</span>背景图片</button>
+    </nav>
+
+    <div class="nav-label">规范与审查</div>
+    <nav class="nav">
+      <button class="nav-item" data-page="system"><span class="n">00</span>设计系统总板</button>
+    </nav>
+
+    <div class="side-foot">
+      <a href="../UI-Design-Proposal.md">设计说明 · UI-Design-Proposal.md</a>
+      <a href="../Apple-HIG-Review.md">Apple HIG 审查 · Apple-HIG-Review.md</a>
+      <div class="side-note">仅设计稿与 HTML 复刻，未修改 DuCom 产品源码。主窗口支持项目下拉、构建更多菜单、暂停/继续、跟随开关与发送演示；设置页开关与分段可点击。</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="title">
+        <h1 id="pageTitle">主窗口 · 串口日志</h1>
+        <p id="pageDesc">Graphite Instrument · 顶部命令条、侧栏、日志画布、底部工具栏与发送区；支持最小 960×640。</p>
+      </div>
+      <div class="controls">
+        <div class="preset-group" id="presetGroup">
+          <button class="chip-btn is-active" data-preset="1k">1K · 1920×1080</button>
+          <button class="chip-btn" data-preset="2k">2K · 2560×1440</button>
+          <button class="chip-btn" data-preset="4k150">4K@150%</button>
+          <button class="chip-btn" data-preset="4k100">4K@100%</button>
+          <button class="chip-btn" data-preset="min">最小窗 960×640</button>
+        </div>
+        <div class="theme-group" id="themeGroup">
+          <button class="chip-btn is-active" data-theme="dark">Dark</button>
+          <button class="chip-btn" data-theme="light">Light</button>
+        </div>
+        <a class="open-link" id="openLink" href="main.html" target="_blank" rel="noopener">原页面 ↗</a>
+      </div>
+    </header>
+
+    <div class="stage-wrap" id="stageWrap">
+      <div class="stage">
+        <div class="frame-box" id="frameBox">
+          <iframe id="viewer" title="DuCom HTML 复刻" src="about:blank"></iframe>
+          <div class="hint-bar" id="hintBar">HTML 复刻 · 可交互</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const pages = {
+    main: { title: '主窗口 · 串口日志', desc: 'Graphite Instrument · 顶部命令条、侧栏、日志画布、底部工具栏与发送区；支持最小 960×640。', file: 'main.html', w: 1920, h: 1080, tall: false, main: true },
+    settings: { title: '设置 · 双主题', desc: '左：深色常规，分组表单使用 34×20 mini ON/OFF 开关；右：浅色外观，统一 Select、Segmented、Slider 与 200% 缩放。', file: 'settings.html', w: 1880, h: 720, tall: false },
+    plugins: { title: '插件皮肤与耳机产测', desc: '几何冻结：1180×820 窗口与全部 Grid 行列、字号档位保持不变，仅替换表面、边框、图标与状态过渡。', file: 'plugins.html', w: 1920, h: 1584, tall: false },
+    logpackage: { title: '插件 · 日志打包', desc: '通用声明式插件页复刻：保留 1080×900 窗口、960px 内容宽、双栏基本信息/问题信息与所有控件几何，仅替换视觉皮肤。', file: 'plugin-logpackage.html', w: 1080, h: 900, tall: false },
+    background: { title: '插件 · 背景图片', desc: '背景图片插件页复刻：保留 1080×900 窗口、900px 内容宽、卡片顺序与尺寸，统一主色、输入框、下拉、滑块与复选框皮肤。', file: 'plugin-background.html', w: 1080, h: 900, tall: false },
+    system: { title: '设计系统总板', desc: '色板对比度、字体栈、Select/Switch/图标规范、1K/2K/4K 密度矩阵与 motion 规则；可纵向滚动查看完整长图。', file: 'system.html', w: 1800, h: 3432, tall: true }
+  };
+  const presets = {
+    '1k': { label: '1K · 1920×1080 · Standard', w: 1920, h: 1080, density: 'standard', note: 'Standard' },
+    '2k': { label: '2K · 2560×1440 · Comfortable', w: 2560, h: 1440, density: 'comfortable', note: 'Comfortable' },
+    '4k150': { label: '4K@150% · 逻辑 2560×1440 · Comfortable', w: 2560, h: 1440, density: 'comfortable', note: '4K@150% = 2560×1440 DIP，清晰度由 PerMonitorV2 矢量缩放提供' },
+    '4k100': { label: '4K@100% · 3840×2160 · Wide + 建议 UI 150%', w: 3840, h: 2160, density: 'wide', note: 'Wide 档位；建议在 外观 → 界面缩放 选择 150%' },
+    'min': { label: '最小窗 960×640 · Compact', w: 960, h: 640, density: 'compact', note: '最小窗口 Compact' }
+  };
+  let state = { page: 'main', preset: '1k', theme: 'dark' };
+  const viewer = document.getElementById('viewer');
+  const box = document.getElementById('frameBox');
+  const stageWrap = document.getElementById('stageWrap');
+  const hint = document.getElementById('hintBar');
+  const presetGroup = document.getElementById('presetGroup');
+  const themeGroup = document.getElementById('themeGroup');
+  const openLink = document.getElementById('openLink');
+  const navButtons = Array.from(document.querySelectorAll('.nav-item[data-page]'));
+
+  function targetUrl() {
+    if (state.page === 'main') {
+      const p = presets[state.preset];
+      return `main.html?density=${p.density}&theme=${state.theme}`;
+    }
+    return pages[state.page].file;
+  }
+  function layout() {
+    const info = state.page === 'main'
+      ? { w: presets[state.preset].w, h: presets[state.preset].h, tall: false }
+      : pages[state.page];
+    const availW = Math.max(320, stageWrap.clientWidth - 36);
+    const availH = Math.max(260, stageWrap.clientHeight - 36);
+    let scale;
+    if (info.tall) {
+      scale = Math.min(availW / info.w, 1);
+    } else {
+      scale = Math.min(availW / info.w, availH / info.h, 1);
+    }
+    scale = Math.max(0.12, scale);
+    box.style.width = `${Math.round(info.w * scale)}px`;
+    box.style.height = `${Math.round(info.h * scale)}px`;
+    viewer.style.width = `${info.w}px`;
+    viewer.style.height = `${info.h}px`;
+    viewer.style.transform = `scale(${scale})`;
+    document.getElementById('hintBar').textContent = state.page === 'main'
+      ? `${presets[state.preset].label} · 显示比例 ${Math.round(scale * 100)}%`
+      : `HTML 复刻 · ${info.w}×${info.h}`;
+  }
+  function render() {
+    const info = pages[state.page];
+    document.getElementById('pageTitle').textContent = info.title;
+    document.getElementById('pageDesc').textContent = state.page === 'main' ? `${info.desc} 当前：${presets[state.preset].label}` : info.desc;
+    navButtons.forEach((b) => b.classList.toggle('is-active', b.dataset.page === state.page));
+    presetGroup.style.display = state.page === 'main' ? 'inline-flex' : 'none';
+    themeGroup.style.display = state.page === 'main' ? 'inline-flex' : 'none';
+    presetGroup.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === state.preset));
+    themeGroup.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('is-active', b.dataset.theme === state.theme));
+    const url = targetUrl();
+    if (viewer.getAttribute('src') !== url) viewer.setAttribute('src', url);
+    openLink.setAttribute('href', url);
+    layout();
+  }
+  navButtons.forEach((btn) => btn.addEventListener('click', () => { state.page = btn.dataset.page; render(); }));
+  presetGroup.querySelectorAll('[data-preset]').forEach((btn) => btn.addEventListener('click', () => { state.preset = btn.dataset.preset; render(); }));
+  themeGroup.querySelectorAll('[data-theme]').forEach((btn) => btn.addEventListener('click', () => { state.theme = btn.dataset.theme; render(); }));
+  window.addEventListener('resize', layout);
+  viewer.addEventListener('load', layout);
+  render();
+})();
+</script>
+</body>
+</html>

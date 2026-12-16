@@ -51,7 +51,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Border x:Name="SelectedColorPreview" BorderBrush="{DynamicResource Brush.PanelBorder}" BorderThickness="1" CornerRadius="4" />
-                <TextBox x:Name="HexTextBox" Grid.Column="2" IsReadOnly="True" FontFamily="Consolas" />
+                <TextBox x:Name="HexTextBox" Grid.Column="2" IsReadOnly="True" FontFamily="{DynamicResource Font.Mono}" />
             </Grid>
             <StackPanel Margin="0,22,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
                 <Button MinWidth="104" Height="34" Click="Cancel_Click" Content="{DynamicResource Shortcut.Cancel}" />

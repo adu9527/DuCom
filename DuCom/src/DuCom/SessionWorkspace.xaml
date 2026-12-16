@@ -366,11 +366,12 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="SendEditor"
+                         Height="{DynamicResource Size.SendEditor}"
                          Padding="10,8"
                          Background="{DynamicResource Brush.InputSurface}"
                          BorderBrush="{DynamicResource Brush.InputBorder}"
                          BorderThickness="1"
-                         FontFamily="Cascadia Mono, Consolas"
+                         FontFamily="{DynamicResource Font.Mono}"
                          AcceptsReturn="False"
                          IsEnabled="{Binding IsOpen}"
                          PreviewKeyDown="SendEditor_PreviewKeyDown"
@@ -380,21 +381,20 @@
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="6" />
+                        <RowDefinition Height="5" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <ui:Button Height="29"
-                               MinWidth="44"
-                               HorizontalAlignment="Stretch"
-                               Command="{Binding ToggleCommandGroupRunCommand}"
-                               ToolTip="{DynamicResource Commands.RunToggle}">
-                        <ui:Button.Style>
-                            <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
-                                <Setter Property="Appearance" Value="Primary" />
-                                <Setter Property="IsEnabled" Value="True" />
+                    <Button MinWidth="48"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding ToggleCommandGroupRunCommand}"
+                            ToolTip="{DynamicResource Commands.RunToggle}">
+                        <Button.Style>
+                            <Style BasedOn="{StaticResource Style.SendRunButton}" TargetType="Button">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsCommandGroupRunning}" Value="True">
-                                        <Setter Property="Appearance" Value="Danger" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                                     </DataTrigger>
                                     <MultiDataTrigger>
                                         <MultiDataTrigger.Conditions>
@@ -405,34 +405,29 @@
                                     </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </ui:Button.Style>
-                        <ui:Button.Icon>
-                            <ui:SymbolIcon Symbol="Play24">
-                                <ui:SymbolIcon.Style>
-                                    <Style TargetType="ui:SymbolIcon">
-                                        <Setter Property="Symbol" Value="Play24" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsCommandGroupRunning}" Value="True">
-                                                <Setter Property="Symbol" Value="Stop24" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </ui:SymbolIcon.Style>
-                            </ui:SymbolIcon>
-                        </ui:Button.Icon>
-                    </ui:Button>
-                    <ui:Button Grid.Row="2"
-                               Height="29"
-                               MinWidth="44"
-                               HorizontalAlignment="Stretch"
-                               Appearance="Primary"
-                               Command="{Binding DataContext.Workspace.SendSessionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                               CommandParameter="{Binding}"
-                               ToolTip="{DynamicResource Send.Action}">
-                        <ui:Button.Icon>
-                            <ui:SymbolIcon FontSize="16" Symbol="Send24" />
-                        </ui:Button.Icon>
-                    </ui:Button>
+                        </Button.Style>
+                        <ui:SymbolIcon FontSize="15" Symbol="Play24">
+                            <ui:SymbolIcon.Style>
+                                <Style TargetType="ui:SymbolIcon">
+                                    <Setter Property="Symbol" Value="Play24" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCommandGroupRunning}" Value="True">
+                                            <Setter Property="Symbol" Value="Stop24" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:SymbolIcon.Style>
+                        </ui:SymbolIcon>
+                    </Button>
+                    <Button Grid.Row="2"
+                            MinWidth="48"
+                            HorizontalAlignment="Stretch"
+                            Style="{StaticResource Style.SendPrimaryButton}"
+                            Command="{Binding DataContext.Workspace.SendSessionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}"
+                            ToolTip="{DynamicResource Send.Action}">
+                        <ui:SymbolIcon FontSize="16" Symbol="Send24" />
+                    </Button>
                 </Grid>
             </Grid>
 

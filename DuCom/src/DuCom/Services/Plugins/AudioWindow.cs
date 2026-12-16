@@ -288,8 +288,8 @@ public sealed partial class AudioWindow : FluentWindow
     {
         string[] keys = ["Bg","Panel","Inset","Raised","Border","Strong","Text","Secondary","Muted","Primary","Accent","Soft","Selected","Hover","Green","Error"];
         string[] colors = light
-            ? ["#F4F4F5","#FFFFFF","#FAFAFA","#F4F4F5","#D4D4D8","#A1A1AA","#18181B","#52525B","#60606A","#2563EB","#2563EB","#122563EB","#DBEAFE","#E4E4E7","#047857","#B91C1C"]
-            : ["#09090B","#18181B","#121214","#27272A","#3F3F46","#52525B","#F4F4F5","#A1A1AA","#A1A1AA","#60A5FA","#2563EB","#1A60A5FA","#1E3A5F","#3F3F46","#6EE7B7","#F87171"];
+            ? ["#F2F4F7","#FFFFFF","#F8F9FB","#F4F6F9","#E2E6ED","#C6CDD9","#1B1F27","#4F5967","#606A7B","#0B5CD5","#2563EB","#172563EB","#EAF2FF","#ECEFF4","#0C6F3F","#C62828"]
+            : ["#090A0D","#111318","#13161C","#181B21","#282D36","#3C4350","#F4F6FA","#B7BFCB","#8D96A5","#6BB4FF","#2563EB","#266BB4FF","#1C2A3C","#2A2F39","#3DDC84","#FF6B6B"];
         for (int i = 0; i < keys.Length; i++) Resources["Audio." + keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         // FluentWindow's theme service may own the window background; paint our client surface
         // explicitly as well, so a locally selected theme never exposes the host's dark chrome.

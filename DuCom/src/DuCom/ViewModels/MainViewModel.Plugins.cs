@@ -33,7 +33,9 @@ public partial class MainViewModel
             PluginMenuChanged?.Invoke();
         };
         pluginSystem.Service.Changed += () => Application.Current?.Dispatcher.BeginInvoke(() =>
-            OnPropertyChanged(nameof(IsLogPackagePluginActive)));
+        {
+            OnPropertyChanged(nameof(IsLogPackagePluginActive));
+        });
         PluginMenuChanged?.Invoke();
     }
 

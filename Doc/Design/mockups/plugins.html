@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DuCom · 插件界面视觉皮肤设计稿</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { width: 1920px; overflow: hidden; }
+  body { background: var(--canvas); }
+  .board { padding: 34px 40px 34px; }
+  .top-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; margin-bottom: 22px; }
+  .top-head h1 { font-family: var(--font-display); font-size: 30px; margin: 4px 0 7px; letter-spacing: -.02em; }
+  .top-head p { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.65; max-width: 1060px; }
+  .scope-badges { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .scope-badges .b { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; border: 1px solid var(--border); background: var(--raised); color: var(--text-2); white-space: nowrap; }
+  .scope-badges .b.ok { border-color: rgba(61,220,132,.32); background: var(--success-soft); color: var(--success); }
+  .scope-badges .b.no { border-color: rgba(255,107,107,.32); background: var(--danger-soft); color: var(--danger); }
+  .upper { display: grid; grid-template-columns: 1.05fr .95fr; gap: 16px; }
+  .skin-row { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .plugin-btn { height: 40px; padding: 0 13px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 500; border: 1px solid var(--border-strong); background: var(--control); color: var(--text); transition: background .14s var(--ease-out), border-color .14s var(--ease-out); }
+  .plugin-btn.primary { background: var(--fill); border-color: var(--fill); color: #fff; }
+  .plugin-btn.subtle { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .plugin-btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+  .plugin-btn.danger { background: var(--danger-soft); border-color: rgba(255,107,107,.4); color: var(--danger); }
+  .plugin-input { height: 42px; border-radius: 6px; background: var(--input); border: 1px solid var(--input-border); display: flex; align-items: center; padding: 0 12px; font-size: 13px; color: var(--text); min-width: 170px; }
+  .plugin-input.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .plugin-select { height: 40px; min-width: 188px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--input-border); background: var(--input); display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .plugin-select .chev { width: 12px; height: 12px; color: var(--text-3); }
+  .plugin-select.is-open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .plugin-checkbox-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .plugin-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .plugin-table th { text-align: left; padding: 0 10px 7px; color: var(--text-3); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--border); }
+  .plugin-table td { padding: 9px 10px; border-bottom: 1px solid var(--divider); color: var(--text-2); }
+  .plugin-table tr.selected td { background: var(--accent-soft); color: var(--text); }
+  .plugin-table tr.selected td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  .plugin-table tr:hover td { background: var(--row-hover); }
+  .plugin-table .mono { font-family: var(--font-mono); font-size: 11.5px; }
+  .tabs-demo { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--border); margin-top: 8px; }
+  .tab-d { padding: 8px 12px; font-size: 13px; color: var(--text-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab-d.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .plugin-slider { width: 150px; }
+  .plugin-slider .slider { height: 4px; border-radius: 2px; background: var(--control-hover); position: relative; }
+  .plugin-slider .fill { position: absolute; inset: 0 30% 0 0; background: var(--accent); border-radius: 2px; }
+  .plugin-slider .thumb { position: absolute; left: 70%; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--elevated); border: 2px solid var(--accent); transform: translate(-50%, -50%); }
+  .plugin-progress { width: 160px; height: 6px; border-radius: 3px; background: var(--control-hover); overflow: hidden; }
+  .plugin-progress > i { display: block; width: 64%; height: 100%; background: var(--accent); border-radius: 3px; }
+  .prod-wrap { margin-top: 20px; display: grid; grid-template-columns: 1fr 1180px 1fr; gap: 18px; align-items: start; }
+  .side-notes { padding-top: 50px; display: flex; flex-direction: column; gap: 12px; }
+  .side-card { padding: 14px 15px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
+  .side-card .st { font-size: 12px; font-weight: 650; margin-bottom: 5px; display: flex; align-items: center; gap: 6px; }
+  .side-card .sd { font-size: 11.5px; color: var(--text-3); line-height: 1.65; }
+  .side-card .sd b { color: var(--text-2); font-weight: 600; }
+  .side-card .line { color: var(--accent); font-family: var(--font-mono); font-size: 10.5px; }
+
+  /* Production window mockup — geometry mirrors ProductionWindow.xaml */
+  .production {
+    width: 1180px; height: 820px; border-radius: 12px; overflow: hidden;
+    background: var(--canvas); border: 1px solid var(--border-strong);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .58);
+    display: grid; grid-template-rows: 48px 96px 90px 1fr auto;
+  }
+  .p-title { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-left: 24px; }
+  .p-title .t { font-size: 15px; font-weight: 650; }
+  .p-caption { display: flex; padding-right: 10px; }
+  .p-caption .cb { width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--text-2); }
+  .p-caption .cb:hover { background: var(--control-hover); color: var(--text); }
+  .p-caption .cb.close:hover { background: #C42B1C; color: #fff; }
+  .p-caption .cb svg { width: 11px; height: 11px; stroke-width: 1.2; }
+  .p-project { display: grid; grid-template-columns: auto 360px 1fr auto; align-items: center; margin: 18px 24px 12px; gap: 0; }
+  .p-project .pl { color: var(--text-2); font-size: 13px; margin-right: 12px; }
+  .p-project .plugin-select { width: 360px; height: 40px; }
+  .p-project .actions { display: flex; gap: 8px; }
+  .p-project .plugin-btn { padding: 0 13px; }
+  .p-connections { display: grid; grid-template-columns: 1fr 16px 1fr; margin: 0 24px 16px; }
+  .conn-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0; }
+  .conn-card .plugin-select { height: 40px; width: 100%; margin: 0 10px 0 12px; }
+  .conn-card .conn-right { display: flex; align-items: center; gap: 10px; }
+  .conn-card .state { color: var(--text-3); font-size: 13px; }
+  .p-grid { margin: 0 24px 16px; border-radius: 10px; border: 1px solid var(--border); overflow: hidden; background: var(--panel); display: grid; grid-template-rows: 40px repeat(4, 52px) 1fr; }
+  .p-grid .gh, .p-grid .gr { display: grid; grid-template-columns: 1fr 1.6fr 1.6fr; align-items: center; }
+  .p-grid .gh { background: var(--raised); border-bottom: 1px solid var(--border); color: var(--text-3); font-size: 12px; font-weight: 600; padding: 0 16px; }
+  .p-grid .gr { border-bottom: 1px solid var(--divider); padding: 0 16px; font-size: 13px; }
+  .p-grid .gr .muted { color: var(--text-3); }
+  .p-grid .gr .dash { color: var(--text-3); }
+  .p-grid .empty { background: var(--panel); }
+  .p-footer { border-top: 1px solid var(--border); padding: 16px 24px 16px; background: var(--panel); }
+  .p-signals { display: grid; grid-template-columns: 1fr 16px 1fr; margin-bottom: 14px; }
+  .p-signal { background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 17px; font-weight: 650; }
+  .p-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .p-actions .start { width: 90px; }
+  .p-actions .stop { width: 70px; }
+  .p-actions .loop { margin-left: 8px; }
+  .p-actions .follow { margin-left: 10px; }
+  .p-actions .clear { margin-left: 8px; }
+  .p-status { margin-top: 9px; font-size: 12px; color: var(--text-3); }
+  .p-stats-row { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; }
+  .p-stats { display: flex; gap: 22px; font-size: 13px; color: var(--text-2); }
+  .p-stats b { color: var(--text); font-weight: 650; font-family: var(--font-mono); }
+  .p-stats .ok { color: var(--success); }
+  .p-stats .ng { color: var(--danger); }
+  .check-lg { width: 21px; height: 21px; border-radius: 5px; }
+</style>
+</head>
+<body class="theme-dark">
+<div class="board">
+  <div class="top-head">
+    <div>
+      <div class="eyebrow">PLUGIN UI · VISUAL SKIN ONLY · GEOMETRY LOCKED</div>
+      <h1>插件界面：只换皮肤与动效，不动一根网格线</h1>
+      <p>现有插件页混用了 WPF Fluent 原生控件、手写模板与私有配色（Audio 一套、Production 一套、PluginUiStyles 一套）。设计稿把它们收束到同一套 DuCom 表面 / 状态 / 图标 / 焦点规范；所有窗口尺寸、Grid 行高列宽、控件高度、字号档位与交互行为保持不变。</p>
+    </div>
+    <div class="scope-badges">
+      <span class="b ok">✓ 允许：颜色 · 边框 · 圆角 · 阴影 · 图标 · 过渡</span>
+      <span class="b no">✕ 禁止：布局 · 尺寸 · 文案 · 命令 · 焦点顺序</span>
+      <span class="b">BES 仅宿主侧皮肤映射</span>
+    </div>
+  </div>
+
+  <div class="upper">
+    <div class="card">
+      <div class="card-title">插件控件视觉规范 <span class="badge">保持现有几何尺寸（标于各控件旁）</span></div>
+      <div class="skin-row">
+        <button class="plugin-btn primary">开始</button><span class="note">主按钮 高 40</span>
+        <button class="plugin-btn">打开固件</button>
+        <button class="plugin-btn subtle">编译并烧录</button>
+        <button class="plugin-btn ghost">示例</button>
+        <button class="plugin-btn danger">清除记录</button>
+      </div>
+      <div class="skin-row">
+        <div class="plugin-input">C:\Work\DuCom\Logs</div>
+        <div class="plugin-input focus">输入过滤关键字</div>
+        <div class="plugin-select"><span>COM39 · 蓝牙串口</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+        <div class="plugin-select is-open" style="width:170px"><span>Debug</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+      </div>
+      <div class="skin-row plugin-checkbox-row">
+        <div class="checkbox is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span><span>左耳</span></div>
+        <div class="checkbox"><span class="box"></span><span>循环调试</span></div>
+        <div class="checkbox checkbox-lg is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span><span>BES · 21px</span></div>
+        <div class="plugin-slider"><div class="slider"><div class="fill"></div><div class="thumb"></div></div></div>
+        <div class="plugin-progress"><i></i></div>
+      </div>
+      <div class="divider-line"></div>
+      <div class="tabs-demo"><div class="tab-d on">基本信息</div><div class="tab-d">问题信息</div><div class="tab-d">日志窗口</div><div class="tab-d">问题描述</div></div>
+      <table class="plugin-table">
+        <thead><tr><th>测试项</th><th>左耳结果</th><th>右耳结果</th><th>耗时</th></tr></thead>
+        <tbody>
+          <tr class="selected"><td>读取 MAC 地址</td><td class="mono">A4:C1:38:7F:22:91</td><td class="muted">—</td><td class="mono">0.42s</td></tr>
+          <tr><td>获取电池电量</td><td class="mono">86%</td><td class="muted">—</td><td class="mono">0.31s</td></tr>
+          <tr><td>获取电池电压</td><td class="mono">3.93V</td><td class="muted">—</td><td class="mono">0.29s</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">旧插件皮肤的三个根因 & 对应处理</div>
+      <div class="grid-2" style="gap:12px">
+        <div style="padding:12px 13px;border-radius:9px;background:var(--raised);border:1px solid var(--border)">
+          <div style="font-size:12px;font-weight:650;margin-bottom:5px">① 字体 / 色彩各自为政</div>
+          <div class="note">PluginVisualTheme 给插件字号 +2；PluginUiRenderer 用 Display/Auto，PluginVisualTheme 用 Ideal/ClearType；AudioWindow 另起一套 Audio.* 调色板。<br><b style="color:var(--text-2)">处理：</b>统一字体栈与渲染模式；所有插件资源键映射到全局 Brush.* / Radius.*；保留各自字号与窗口尺寸不被破坏。</div>
+        </div>
+        <div style="padding:12px 13px;border-radius:9px;background:var(--raised);border:1px solid var(--border)">
+          <div style="font-size:12px;font-weight:650;margin-bottom:5px">② 控件皮肤残缺</div>
+          <div class="note">CheckBox 选中只有细描边勾、ComboBox 箭头是手写 Path、按钮高 40/42 混用、禁用透明度 0.4 与主窗 0.45 不一致、DataGrid 选中行无强调提示。<br><b style="color:var(--text-2)">处理：</b>在 PluginUiStyles / BesCompactStyles / 各插件窗口局部样式中替换皮肤；几何 Setter 不动。</div>
+        </div>
+        <div style="padding:12px 13px;border-radius:9px;background:var(--raised);border:1px solid var(--border)">
+          <div style="font-size:12px;font-weight:650;margin-bottom:5px">③ 窗口按钮三套画法</div>
+          <div class="note">生产窗 34px 按钮、CRC 28px 按钮、Audio 46px 宿主标题栏混用；图标笔触 1.1–1.6 不等，关闭悬停色不统一。<br><b style="color:var(--text-2)">处理：</b>统一 10–11px 线性符号与 1.2px 笔触、同一 hover/close 红；命中尺寸按窗口现状保留。</div>
+        </div>
+        <div style="padding:12px 13px;border-radius:9px;background:var(--raised);border:1px solid var(--border)">
+          <div style="font-size:12px;font-weight:650;margin-bottom:5px">④ 动效边界</div>
+          <div class="note">插件页会随进度刷新整棵控件树；若对控件做入场 / 展开动画，会变成持续闪烁。<br><b style="color:var(--text-2)">处理：</b>只允许 hover / focus / press / 用户点击展开箭头 / 下拉箭头旋转；页面刷新、进度更新、数据重绘零动画；尊重系统“减少动态效果”。</div>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:14px">已按 dickwu/apple-design-skill 审查：统一视觉令牌与状态皮肤（color.md › Best practices；typography.md › Ensuring legibility；motion.md › Best practices），但插件视觉验收仍以“逐控件边界框与现版本一致”为硬门禁：截图叠加比对 + 布局边界回归，任何 1px 的位移都需要单独说明，字号档位属于几何，不在本轮调整范围。</div>
+    </div>
+  </div>
+
+  <div class="prod-wrap">
+    <div class="side-notes">
+      <div class="side-card">
+        <div class="st"><span class="dot dot-accent"></span>布局冻结证明</div>
+        <div class="sd">窗口固定 <b>1180×820</b>，行高保持 <b>48 / 96 / 90 / * / Auto</b>；项目条、双耳卡片、结果表、底部统计全部沿用原 Grid 行列与边距。</div>
+        <div class="line" style="margin-top:7px">ProductionWindow.xaml · 几何 0 改动</div>
+      </div>
+      <div class="side-card">
+        <div class="st"><span class="dot dot-success"></span>视觉升级点</div>
+        <div class="sd">标题栏 / 卡片 / 表格 / 控件统一为石墨表面与 1px 细线；主按钮 <b>开始</b> 用 AccentFill；结果表表头更轻、分隔更稳；统计数字等宽对齐。</div>
+      </div>
+      <div class="side-card">
+        <div class="st"><span class="dot dot-warning"></span>其余插件窗口覆盖</div>
+        <div class="sd"><b>PluginUiStyles：</b>日志打包、背景图、秒表/定时器、通用页。<br><b>BesCompactStyles：</b>只换宿主侧皮肤，18px/44px/21px 尺寸不动。<br><b>Checksum / CRC / Audio：</b>保留各自布局与尺寸，替换调色板与控件状态。</div>
+      </div>
+    </div>
+
+    <div class="production">
+      <div class="p-title">
+        <span class="t">耳机产测</span>
+        <div class="p-caption">
+          <span class="cb"><svg class="ico" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 6h10"/></svg></span>
+          <span class="cb"><svg class="ico" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="9" height="9" rx=".5"/></svg></span>
+          <span class="cb close"><svg class="ico" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></span>
+        </div>
+      </div>
+
+      <div class="p-project">
+        <span class="pl">项目</span>
+        <div class="plugin-select"><span>X81_V1</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+        <span></span>
+        <div class="actions">
+          <button class="plugin-btn">新建项目</button>
+          <button class="plugin-btn">导入项目</button>
+          <button class="plugin-btn">删除项目</button>
+          <button class="plugin-btn">项目配置</button>
+          <button class="plugin-btn">导出模版</button>
+        </div>
+      </div>
+
+      <div class="p-connections">
+        <div class="conn-card">
+          <div class="checkbox is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span><span>左耳</span></div>
+          <div class="plugin-select"><span>COM39 · 蓝牙串口</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+          <div class="conn-right"><span class="state">未连接</span><button class="plugin-btn">连接</button></div>
+        </div>
+        <span></span>
+        <div class="conn-card">
+          <div class="checkbox is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span><span>右耳</span></div>
+          <div class="plugin-select"><span>COM51 · 蓝牙串口</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+          <div class="conn-right"><span class="state">未连接</span><button class="plugin-btn">连接</button></div>
+        </div>
+      </div>
+
+      <div class="p-grid">
+        <div class="gh"><span>测试项</span><span>左耳结果</span><span>右耳结果</span></div>
+        <div class="gr"><span>读取 MAC 地址</span><span class="dash">—</span><span class="muted">—</span></div>
+        <div class="gr"><span>获取电池电量</span><span class="dash">—</span><span class="muted">—</span></div>
+        <div class="gr"><span>获取电池电压</span><span class="dash">—</span><span class="muted">—</span></div>
+        <div class="gr"><span>读取对耳 MAC 地址</span><span class="dash">—</span><span class="muted">—</span></div>
+        <div class="empty"></div>
+      </div>
+
+      <div class="p-footer">
+        <div class="p-signals">
+          <div class="p-signal">左耳 · 待执行</div>
+          <span></span>
+          <div class="p-signal">右耳 · 待执行</div>
+        </div>
+        <div class="p-actions">
+          <button class="plugin-btn primary start">开始</button>
+          <button class="plugin-btn">连续产测</button>
+          <button class="plugin-btn stop" style="opacity:.42">停止</button>
+          <div class="checkbox loop" style="font-size:13px"><span class="box"></span><span>循环调试</span></div>
+          <button class="plugin-btn clear">重置统计</button>
+          <div class="checkbox follow" style="font-size:13px"><span class="box is-on" style="background:var(--fill);border-color:var(--fill);color:#fff"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span><span>跟随执行</span></div>
+        </div>
+        <div class="p-status">就绪</div>
+        <div class="p-stats-row">
+          <div class="p-stats"><span>总数 <b>0</b></span><span class="ok">通过 <b>0</b></span><span class="ng">不通过 <b>0</b></span><span>通过率 <b>—</b></span></div>
+          <div style="display:flex;gap:8px"><button class="plugin-btn">清空记录</button><button class="plugin-btn" style="opacity:.42">导出记录</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-notes">
+      <div class="side-card">
+        <div class="st"><span class="dot dot-accent"></span>下拉 / 选择框统一</div>
+        <div class="sd">项目、左耳端口、右耳端口使用同一 40px 高的 Select 模板：箭头 12px、弹层圆角 8、选项悬停与选中态一致；不再出现系统默认箭头。<br><span class="line">等价替换 PluginUiStyles ComboBox 模板</span></div>
+      </div>
+      <div class="side-card">
+        <div class="st"><span class="dot dot-success"></span>复选框不改尺寸</div>
+        <div class="sd">左耳 / 右耳 / 循环调试 / 跟随执行仍保持 <b>17×17</b> 方框与文字起点；选中改为实心强调色 + 白勾，弱化旧版“灰底蓝线”的廉价感。</div>
+      </div>
+      <div class="side-card">
+        <div class="st"><span class="dot dot-warning"></span>交互 0 改动</div>
+        <div class="sd">点击区域、按钮顺序、统计规则、连接按钮位置、表格点击事件全部保持原样。动效仅限 hover / press / focus / 弹层出现，不改变任何操作路径。</div>
+      </div>
+      <div class="side-card" style="border-color:rgba(255,107,107,.28);background:var(--danger-soft)">
+        <div class="st" style="color:var(--danger)">风险提示</div>
+        <div class="sd" style="color:var(--text-2)"><b>BES 属仓库保留区：</b>本设计稿仅覆盖宿主侧皮肤替换；实施前需架构师确认是否允许修改 <span class="mono">BesCompactStyles.xaml</span>，不触碰私有 BES 源码。</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+if (location.search.includes('debug')) {
+  const d = document.createElement('div'); d.id = 'pageH';
+  d.textContent = Math.ceil(document.querySelector('.board').getBoundingClientRect().height);
+  document.body.appendChild(d);
+}
+</script>
+<script src="replica.js"></script>
+</body>
+</html>

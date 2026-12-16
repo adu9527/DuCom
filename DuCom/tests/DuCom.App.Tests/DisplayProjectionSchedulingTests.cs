@@ -56,9 +56,9 @@ public sealed class DisplayProjectionSchedulingTests
                 _lines.Add(new StoredLine(ReceivedLines, 0, LineDirection.Rx, DateTimeOffset.UtcNow, "line " + ReceivedLines, true));
             }
         }
-        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            switch (method!.Name)
+            switch (targetMethod!.Name)
             {
                 case "get_Settings": return SerialPortSettings.Default("COM123");
                 case "get_RuntimeId": return "fixture";
@@ -78,7 +78,7 @@ public sealed class DisplayProjectionSchedulingTests
                 case "HasPendingDisplayDataOverLimit": return false;
                 case "DisposeAsync": return ValueTask.CompletedTask;
                 case "add_Warning": case "remove_Warning": return null;
-                default: throw new NotSupportedException(method.Name);
+                default: throw new NotSupportedException(targetMethod.Name);
             }
         }
     }

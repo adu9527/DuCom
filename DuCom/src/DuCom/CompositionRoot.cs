@@ -50,8 +50,33 @@ internal sealed class CompositionRoot : IAsyncDisposable
     public SerialLeaseCoordinator SerialLeases => _serialLeases;
     public SerialTrafficCounters SerialTraffic { get; } = new();
 
+    private readonly CancellationTokenSource _controlStop = new();
+    private Task? _controlLoop;
+
+    internal void StartLocalControl(bool allowSerialRead)
+    {
+        var dispatcher = System.Windows.Application.Current.Dispatcher;
+        _mainViewModel.EnableLogSharingMenu();
+        if (allowSerialRead)
+        {
+            _mainViewModel.EnableSerialSnapshotQueries(() =>
+            {
+                dispatcher.VerifyAccess();
+                return _mainViewModel.CaptureSerialSnapshot(_serialLeases);
+            });
+        }
+        _controlLoop = Automation.LocalPipe.ServeAsync((request, token) =>
+            dispatcher.InvokeAsync(() => _mainViewModel.ControlCommands.DispatchRemoteAsync(request, token),
+                System.Windows.Threading.DispatcherPriority.Normal, token).Task.Unwrap(), _controlStop.Token);
+        _ = _controlLoop.ContinueWith(task => Program.DiagnosticLog?.Error("Local control stopped.", task.Exception!),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    }
+
     public async ValueTask DisposeAsync()
     {
+        await _controlStop.CancelAsync().ConfigureAwait(false);
+        if (_controlLoop is not null) await _controlLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _controlStop.Dispose();
         await _uiResponsivenessMonitor.DisposeAsync().ConfigureAwait(false);
         await _mainViewModel.DisposeAsync().ConfigureAwait(false);
     }

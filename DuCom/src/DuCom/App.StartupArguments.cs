@@ -4,9 +4,16 @@ using System.Text.Json;
 
 namespace DuCom;
 
-public partial class App
+internal static class StartupOptions
 {
-    private static Dictionary<string, string> ParseArguments(string[] values)
+    internal static (bool Enabled, bool SerialRead) ResolveControlAccess(IReadOnlyDictionary<string, string> args)
+    {
+        bool Enabled(string key) => args.TryGetValue(key, out string? value) && bool.TryParse(value, out bool flag) && flag;
+        bool control = Enabled("enable-control");
+        return (control, control && Enabled("allow-serial-read"));
+    }
+
+    internal static Dictionary<string, string> ParseArguments(string[] values)
     {
         Dictionary<string, string> result = new(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < values.Length; index++)
@@ -28,6 +35,14 @@ public partial class App
         return result;
     }
 
+    internal static string NormalizeThemeMode(string? mode) =>
+        mode?.Equals("Light", StringComparison.OrdinalIgnoreCase) == true ? "Light"
+        : mode?.Equals("Dark", StringComparison.OrdinalIgnoreCase) == true ? "Dark"
+        : "System";
+}
+
+public partial class App
+{
     private static string ResolveLanguage(Dictionary<string, string> arguments)
     {
         string requested = arguments.TryGetValue("language", out string? language)
@@ -39,7 +54,7 @@ public partial class App
     private static string ResolveThemeMode(Dictionary<string, string> arguments, string persistedThemeMode)
     {
         string requested = arguments.TryGetValue("theme", out string? theme) ? theme : persistedThemeMode;
-        return requested.Equals("Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
+        return StartupOptions.NormalizeThemeMode(requested);
     }
 
     private static string LoadPersistedThemeMode()
@@ -49,18 +64,18 @@ public partial class App
             string path = Services.AppSettingsService.SettingsFilePath;
             if (!File.Exists(path))
             {
-                return "Dark";
+                return "System";
             }
 
             using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
             return document.RootElement.TryGetProperty("ThemeMode", out JsonElement value)
-                ? value.GetString() ?? "Dark"
-                : "Dark";
+                ? StartupOptions.NormalizeThemeMode(value.GetString())
+                : "System";
         }
         catch (Exception exception)
         {
             Program.DiagnosticLog?.Warning("Failed to read startup theme from settings.", exception);
-            return "Dark";
+            return "System";
         }
     }
 }

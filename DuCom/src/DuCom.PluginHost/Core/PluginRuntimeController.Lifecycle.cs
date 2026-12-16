@@ -112,6 +112,10 @@ public sealed partial class PluginRuntimeController
 
             _budget.RegisterWorker(_manifest.Id, _worker.ProcessId, _activationId);
 
+            // Fail immediately if the OS terminates a worker before it can authenticate.
+            int initialWait = await Task.Run(() => WindowsInterop.WaitForSingleObject(_worker.ProcessHandle, 120)).ConfigureAwait(false);
+            if (initialWait == 0 && WindowsInterop.GetExitCodeProcess(_worker.ProcessHandle,out uint startupExit))
+                throw new InvalidOperationException($"Worker exited before authentication. Pid={_worker.ProcessId}; ProcessStatus=Exited(0x{startupExit:X8}); Extracted={Directory.Exists(Path.Combine(workerScratchDirectory,"runtime"))} Managed={File.Exists(Path.Combine(workerScratchDirectory,$"ducom-worker-trace-{_worker.ProcessId}.log"))}.");
             bool connected = await _pipe.WaitForConnectionAndAuthenticateAsync(
                 credential,
                 _worker.ProcessId,
@@ -123,7 +127,7 @@ public sealed partial class PluginRuntimeController
                 string processStatus = WindowsInterop.WaitForSingleObject(_worker.ProcessHandle, 0) == 0
                     && WindowsInterop.GetExitCodeProcess(_worker.ProcessHandle, out uint exitCode)
                     ? $"Exited(0x{exitCode:X8})" : "ExitNotConfirmed";
-                throw new TimeoutException($"Worker did not connect and authenticate within the startup deadline. Pid={_worker.ProcessId}; ProcessStatus={processStatus}.");
+                throw new TimeoutException($"Worker did not connect and authenticate within the startup deadline. Pid={_worker.ProcessId}; ProcessStatus={processStatus}. Extracted={Directory.Exists(Path.Combine(workerScratchDirectory,"runtime"))} Managed={File.Exists(Path.Combine(workerScratchDirectory,$"ducom-worker-trace-{_worker.ProcessId}.log"))}.");
             }
 
             _lastHeartbeatUtc = DateTimeOffset.UtcNow;

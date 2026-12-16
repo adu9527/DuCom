@@ -34,6 +34,14 @@ public sealed partial class PluginSystemService
                 continue;
             }
 
+            // The private BES bundle is a fallback, not an upgrade authority. Skip the
+            // entire pipeline: selection/pruning must never run for an unstaged version.
+            if (pack.PluginId == "internal.ducom.bes-download" && HasUserInstalledPackage(pack.PluginId))
+            {
+                ProgramLog?.Invoke($"Keeping the user-installed package for '{pack.PluginId}'.");
+                continue;
+            }
+
             MaterializeFactoryPack(pack);
             SelectUpdatedFactoryPack(pack);
             PruneSupersededFactoryVersions(pack);
@@ -302,16 +310,6 @@ public sealed partial class PluginSystemService
     private void MaterializeFactoryPack(FactoryPackDefinition pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-
-        // A package the user installed for this id is authoritative. An embedded external pack
-        // (the private BES runtime) is only a convenience installer and must not replace a real
-        // dcpack install on the next launch. Official factory ids can never reach this state —
-        // installing over them is rejected — so their embedded copy stays the trust anchor.
-        if (HasUserInstalledPackage(pack.PluginId))
-        {
-            ProgramLog?.Invoke($"Factory pack '{pack.PluginId}' skipped: a package installed by the user is selected.");
-            return;
-        }
 
         string targetDir = _installer.GetVersionDirectory(pack.PluginId, pack.Version);
         if (IsFactoryPackVerificationCurrent(pack, targetDir))

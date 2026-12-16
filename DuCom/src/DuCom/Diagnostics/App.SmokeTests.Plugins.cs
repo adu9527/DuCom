@@ -255,6 +255,22 @@ public partial class App
     {
         if (tool.Owner is not null || !tool.ShowInTaskbar)
             throw new InvalidOperationException($"Plugin window is not an independent taskbar window: {tool.Title}.");
+        if (Environment.GetEnvironmentVariable("DUCOM_PLUGIN_CAPTURE_DIR") is { Length: > 0 } captureDirectory)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(captureDirectory);
+                string safeName = string.Concat(tool.Title.Select(ch => System.IO.Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+                string pluginId = (tool as Services.Plugins.PluginToolWindow)?.PluginId ?? tool.GetType().Name;
+                string file = sanitize(pluginId) + "-" + safeName + ".png";
+                CaptureReviewPng(tool, System.IO.Path.Combine(captureDirectory, file), 96);
+                static string sanitize(string value) => string.Concat(value.Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_' ? ch : '_'));
+            }
+            catch (Exception exception)
+            {
+                ((App)Application.Current).DiagnosticLog?.Warning($"Plugin UI capture failed for {tool.Title}: {exception.Message}");
+            }
+        }
         bool wasTopmost = tool.Topmost;
         try
         {

@@ -97,7 +97,7 @@
                             <TextBlock Margin="0,10,0,4" Style="{DynamicResource Style.FieldLabel}" Text="{DynamicResource Plugins.Capabilities}" />
                             <ItemsControl ItemsSource="{Binding SelectedPlugin.Capabilities}">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate><DataTemplate><Border Margin="0,0,6,6" Padding="8,4" Background="{DynamicResource Brush.ControlSurface}" CornerRadius="4"><TextBlock Text="{Binding Path=., Converter={StaticResource PluginStringLabelConverter}}" FontSize="{DynamicResource Fs.Small}" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+                                <ItemsControl.ItemTemplate><DataTemplate><Border Margin="0,0,6,6" Padding="8,4" Background="{DynamicResource Brush.ControlSurface}" BorderBrush="{DynamicResource Brush.PanelBorder}" BorderThickness="1" CornerRadius="6"><TextBlock Text="{Binding Path=., Converter={StaticResource PluginStringLabelConverter}}" FontSize="{DynamicResource Fs.Small}" /></Border></DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Margin="0,10,0,4" Style="{DynamicResource Style.FieldLabel}" Text="{DynamicResource Plugins.Permissions}" />
                             <ItemsControl ItemsSource="{Binding SelectedPlugin.Permissions}">

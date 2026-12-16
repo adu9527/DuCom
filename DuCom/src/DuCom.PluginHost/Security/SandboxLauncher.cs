@@ -81,7 +81,7 @@ public sealed class SandboxLauncher : IDisposable
         }
         finally
         {
-            Marshal.FreeHGlobal(sid);
+            _ = WindowsInterop.FreeSid(sid);
         }
     }
 
@@ -138,16 +138,18 @@ public sealed class SandboxLauncher : IDisposable
         }
 
         IntPtr attributeListSize = IntPtr.Zero;
-        WindowsInterop.InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref attributeListSize);
+        WindowsInterop.InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref attributeListSize);
         IntPtr attributeList = Marshal.AllocHGlobal(attributeListSize);
         _pinnedMemory.Add(attributeList);
+        bool initialized = false;
         try
         {
-            if (!WindowsInterop.InitializeProcThreadAttributeList(attributeList, 1, 0, ref attributeListSize))
+            if (!WindowsInterop.InitializeProcThreadAttributeList(attributeList, 2, 0, ref attributeListSize))
             {
                 throw new InvalidOperationException($"Attribute list initialization failed ({Marshal.GetLastWin32Error()}).");
             }
 
+            initialized = true;
             byte[] sidBytes = new byte[appContainerSid.BinaryLength];
             appContainerSid.GetBinaryForm(sidBytes, 0);
             IntPtr pSid = Marshal.AllocHGlobal(sidBytes.Length);
@@ -175,27 +177,51 @@ public sealed class SandboxLauncher : IDisposable
                 throw new InvalidOperationException($"AppContainer attribute rejected ({Marshal.GetLastWin32Error()}); refusing to run the plugin unrestricted.");
             }
 
+            // STARTF_USESTDHANDLES requires all three handles to be valid. Use a
+            // write-only null device, never the host console or redirected test output.
+            using var sink = File.OpenHandle(@"\\.\NUL", FileMode.Open, FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Inheritable);
             WindowsInterop.STARTUPINFOW startupInfo = new()
             {
                 cb = (uint)(Marshal.SizeOf<WindowsInterop.STARTUPINFOW>() + IntPtr.Size),
                 dwFlags = WindowsInterop.STARTF_USESTDHANDLES,
                 hStdInput = stdinWriter.ClientSafePipeHandle.DangerousGetHandle(),
+                hStdOutput = sink.DangerousGetHandle(),
+                hStdError = sink.DangerousGetHandle(),
             };
+            // Inherit only the startup pipe and the null sink.
+            var handles = Marshal.AllocHGlobal(2*IntPtr.Size);
+            _pinnedMemory.Add(handles);
+            Marshal.WriteIntPtr(handles,startupInfo.hStdInput);
+            Marshal.WriteIntPtr(handles,IntPtr.Size,startupInfo.hStdOutput);
+            if (!WindowsInterop.UpdateProcThreadAttribute(attributeList,0,(IntPtr)0x20002,handles,(IntPtr)(2*IntPtr.Size),IntPtr.Zero,IntPtr.Zero))
+                throw new InvalidOperationException($"Worker pipe allowlist rejected ({Marshal.GetLastWin32Error()}).");
             IntPtr pStartupInfo = Marshal.AllocHGlobal((int)startupInfo.cb);
             Marshal.StructureToPtr(startupInfo, pStartupInfo, false);
             Marshal.WriteIntPtr(pStartupInfo, Marshal.SizeOf<WindowsInterop.STARTUPINFOW>(), attributeList);
             _pinnedMemory.Add(pStartupInfo);
 
+            // The child cannot use the interactive user's TEMP for single-file extraction.
+            // Never inherit profiler/startup-hook settings, host secrets or a shared bundle cache.
+            var environment = new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in new[] { "SystemRoot", "WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemDrive", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "ProgramData", "COMSPEC", "OS", "PUBLIC", "ALLUSERSPROFILE" })
+                if (Environment.GetEnvironmentVariable(key) is { Length: > 0 } value) environment[key] = value;
+            environment["PATH"] = Environment.SystemDirectory;
+            environment["TEMP"] = environment["TMP"] = tempDirectory;
+            environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = Path.Combine(tempDirectory, "runtime");
+            // Do not enable runtime tracing: it may expose local paths and configuration.
+            var block = Marshal.StringToHGlobalUni(string.Join('\0', environment.Select(pair => pair.Key + "=" + pair.Value)) + "\0");
+            _pinnedMemory.Add(block);
             string commandLine = $"\"{_hostExecutablePath}\" --plugin-worker";
             if (!WindowsInterop.CreateProcessW(
-                    null,
+                    _hostExecutablePath,
                     commandLine,
                     IntPtr.Zero,
                     IntPtr.Zero,
                     true,
                     WindowsInterop.CREATE_SUSPENDED | WindowsInterop.EXTENDED_STARTUPINFO_PRESENT | WindowsInterop.CREATE_UNICODE_ENVIRONMENT | WindowsInterop.CREATE_NO_WINDOW,
-                    IntPtr.Zero,
-                    Path.GetDirectoryName(_hostExecutablePath),
+                    block,
+                    tempDirectory,
                     pStartupInfo,
                     out WindowsInterop.PROCESS_INFORMATION process))
             {
@@ -204,15 +230,42 @@ public sealed class SandboxLauncher : IDisposable
 
             if (!WindowsInterop.AssignProcessToJobObject(job, process.hProcess))
             {
-                WindowsInterop.TerminateJobObject(job, 1);
+                int error = Marshal.GetLastWin32Error();
+                // Not a job member yet. Only terminate the newly created suspended worker.
+                _ = WindowsInterop.TerminateProcess(process.hProcess,1);
+                WindowsInterop.CloseHandle(process.hThread);
                 WindowsInterop.CloseHandle(process.hProcess);
-                throw new InvalidOperationException($"Job assignment failed ({Marshal.GetLastWin32Error()}).");
+                throw new InvalidOperationException($"Job assignment failed ({error}).");
             }
 
-            VerifyAppContainerToken(process.hProcess);
+            try { VerifyAppContainerToken(process.hProcess); }
+            catch
+            {
+                WindowsInterop.CloseHandle(process.hThread);
+                WindowsInterop.CloseHandle(process.hProcess);
+                throw;
+            }
+            if (WindowsInterop.WaitForSingleObject(process.hProcess,0)==0 && WindowsInterop.GetExitCodeProcess(process.hProcess,out var preResumeExit))
+            {
+                WindowsInterop.CloseHandle(process.hThread);
+                WindowsInterop.CloseHandle(process.hProcess);
+                throw new InvalidOperationException($"Worker exited while suspended (0x{preResumeExit:X8}).");
+            }
 
             stdinWriter.DisposeLocalCopyOfClientHandle();
-            WriteStartupJson(stdinWriter, new Dictionary<string, object?>
+            // The child reads to EOF. Resume before writing so a larger startup
+            // description cannot fill a pipe whose only reader is suspended.
+            uint suspended = WindowsInterop.ResumeThread(process.hThread);
+            WindowsInterop.CloseHandle(process.hThread);
+            if (suspended != 1)
+            {
+                WindowsInterop.TerminateJobObject(job,1);
+                WindowsInterop.CloseHandle(process.hProcess);
+                throw new InvalidOperationException($"Worker resume failed (suspend count={suspended}).");
+            }
+            try
+            {
+                WriteStartupJson(stdinWriter, new Dictionary<string, object?>
             {
                 ["pipeName"] = pipeName,
                 ["credential"] = credential,
@@ -229,10 +282,15 @@ public sealed class SandboxLauncher : IDisposable
                 ["capabilities"] = config.Capabilities,
                 ["permissions"] = config.Permissions,
                 ["limits"] = config.Limits,
-            });
-
-            WindowsInterop.ResumeThread(process.hThread);
-            WindowsInterop.CloseHandle(process.hThread);
+                });
+            }
+            catch (Exception error)
+            {
+                var status = WindowsInterop.WaitForSingleObject(process.hProcess,250)==0 && WindowsInterop.GetExitCodeProcess(process.hProcess,out var code)
+                    ? $"Exited(0x{code:X8})" : "Running";
+                WindowsInterop.CloseHandle(process.hProcess);
+                throw new InvalidOperationException($"Worker stdin failed: {error.GetType().Name}; {status}; runtime={Directory.Exists(Path.Combine(tempDirectory,"runtime"))}.",error);
+            }
 
             return new WorkerSpawnResult
             {
@@ -251,6 +309,10 @@ public sealed class SandboxLauncher : IDisposable
             WindowsInterop.CloseHandle(job);
             stdinWriter.Dispose();
             throw;
+        }
+        finally
+        {
+            if (initialized) WindowsInterop.DeleteProcThreadAttributeList(attributeList);
         }
     }
 
@@ -294,8 +356,10 @@ public sealed class SandboxLauncher : IDisposable
 
     private void GrantHostRuntimeReadAccess(SecurityIdentifier appContainerSid)
     {
-        string baseDirectory = AppContext.BaseDirectory;
+        string baseDirectory = Path.GetDirectoryName(Path.GetFullPath(_hostExecutablePath))!;
         WindowsInterop.GrantFileAccess(_hostExecutablePath, appContainerSid, FileSystemRights.ReadAndExecute);
+        // A single-file worker needs no access to neighboring executables or settings.
+        if (!File.Exists(Path.Combine(baseDirectory,"DuCom.dll"))) return;
         foreach (string file in Directory.EnumerateFiles(baseDirectory))
         {
             string extension = Path.GetExtension(file).ToLowerInvariant();

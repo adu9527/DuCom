@@ -560,6 +560,22 @@ public sealed class PluginSystemServiceRegressionTests : IAsyncLifetime
         Assert.Equal(InstalledVersionRecord.SourceDcPack, restart.Registry.Current.Plugins[embeddedId].InstalledVersions.Single().Source);
     }
 
+    [Fact]
+    public async Task NewerBesBundleDoesNotPruneOrReplaceSelectedUserVersion()
+    {
+        const string id = "internal.ducom.bes-download";
+        var seed = Create();
+        await seed.InitializeAsync([]);
+        Assert.True(seed.InstallPack(Pack("1.0.0", id: id)).Accepted);
+        seed.SetEnabled(id, false);
+        var restarted = Create();
+        await restarted.InitializeAsync([FactoryPack(id, "2.0.0")]);
+        var entry = restarted.Registry.Current.Plugins[id];
+        Assert.Equal("1.0.0", entry.SelectedVersion);
+        Assert.Equal(InstalledVersionRecord.SourceDcPack, Assert.Single(entry.InstalledVersions).Source);
+        Assert.False(entry.Enabled);
+    }
+
     private static FactoryPackDefinition FactoryPack(string id, string version = "1.0.0") => new()
     {
         PluginId = id,

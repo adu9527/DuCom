@@ -40,6 +40,14 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    private void ApplySystemTheme()
+    {
+        ((App)Application.Current).ApplyTheme("System");
+        SyncAppearanceSelection();
+        MarkSettingsDirty();
+    }
+
+    [RelayCommand]
     private void ApplyChineseLanguage()
     {
         ((App)Application.Current).ApplyLanguage("zh-CN");
@@ -58,7 +66,7 @@ public partial class MainViewModel
         App app = (App)Application.Current;
         IsChineseLanguage = app.CurrentLanguage == "zh-CN";
         IsEnglishLanguage = app.CurrentLanguage == "en-US";
-        IsSystemTheme = false;
+        IsSystemTheme = app.CurrentThemeMode == "System";
         IsLightTheme = app.CurrentThemeMode == "Light";
         IsDarkTheme = app.CurrentThemeMode == "Dark";
     }

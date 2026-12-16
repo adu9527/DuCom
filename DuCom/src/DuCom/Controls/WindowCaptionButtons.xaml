@@ -36,10 +36,10 @@
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Foreground" Value="White" />
-                    <Setter Property="Background" Value="#C42B1C" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.WindowCloseHover}" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="#B3261E" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.WindowClosePressed}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -50,19 +50,21 @@
                 AutomationProperties.Name="Minimize" AutomationProperties.AutomationId="MinimizeButton"
                 Click="Minimize_Click"
                 Visibility="{Binding ShowMinimize, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Path Width="10" Height="1" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0,0 L 10,0 L 10,1 L 0,1 Z" />
+            <Path Width="10" Height="10" StrokeThickness="1.15" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0,5 L 10,5" />
         </Button>
         <Button x:Name="MaximizeButton"
                 Style="{StaticResource CaptionButton}"
                 AutomationProperties.Name="Maximize or restore"
                 Click="Maximize_Click"
                 Visibility="{Binding ShowMaximize, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Path x:Name="MaximizeIcon" Width="10" Height="10" StrokeThickness="1" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0.5,0.5 L 9.5,0.5 L 9.5,9.5 L 0.5,9.5 Z" />
+            <Path x:Name="MaximizeIcon" Width="10" Height="10" StrokeThickness="1.15" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0.5,0.5 L 9.5,0.5 L 9.5,9.5 L 0.5,9.5 Z" />
         </Button>
         <Button Style="{StaticResource CloseCaptionButton}"
                 AutomationProperties.Name="Close" AutomationProperties.AutomationId="CloseButton"
                 Click="Close_Click">
-            <Path Width="10" Height="10" StrokeThickness="1" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0,0 L 10,10 M 10,0 L 0,10" />
+            <Path Width="10" Height="10" StrokeThickness="1.15" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5" />
         </Button>
     </StackPanel>
 </UserControl>

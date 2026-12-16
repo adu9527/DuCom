@@ -56,6 +56,9 @@ internal sealed class SerialWorkspaceSession : IWorkspaceSession
             traffic);
     }
 
+    internal Task<EarVersionReply?> QueryVersionAsync(EarVersionQuery query, Guid generation, CancellationToken token) =>
+        query.RunAsync(_session, generation, token);
+
     public string RuntimeId => _session.RuntimeId;
 
     public Guid? RuntimeGeneration => _session.RuntimeGeneration;

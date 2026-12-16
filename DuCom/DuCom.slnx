@@ -3,6 +3,8 @@
     <Project Path="benchmarks/DuCom.Core.Benchmarks/DuCom.Core.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/DuCom.Control/DuCom.Control.csproj" />
+    <Project Path="src/DuCom.Cli/DuCom.Cli.csproj" />
     <Project Path="src/DuCom.Core/DuCom.Core.csproj" />
     <Project Path="src/DuCom/DuCom.csproj" />
     <Project Path="src/DuCom.Plugin.Sdk/DuCom.Plugin.Sdk.csproj" />

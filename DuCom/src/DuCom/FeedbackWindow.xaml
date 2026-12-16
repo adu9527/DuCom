@@ -51,7 +51,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock FontSize="16" FontWeight="SemiBold" Text="{DynamicResource Feedback.QQGroup}" />
-                            <TextBlock Margin="0,6,0,0" FontFamily="Cascadia Mono, Consolas" FontSize="18" Text="1107820408" />
+                            <TextBlock Margin="0,6,0,0" FontFamily="{DynamicResource Font.Mono}" FontSize="18" Text="1107820408" />
                             <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Style="{DynamicResource Style.MutedText}" Text="{DynamicResource Feedback.QQHint}" />
                         </StackPanel>
                         <Button Grid.Column="1" MinWidth="96" Margin="20,0,0,0" Click="CopyQQ_Click" Content="{DynamicResource Feedback.CopyGroup}" />

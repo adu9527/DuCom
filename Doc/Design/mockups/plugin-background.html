@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DuCom · 插件界面复刻 · 背景图片</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { width: 1080px; height: 900px; overflow: hidden; background: #090A0D; }
+  .plugin-win { width: 1080px; height: 900px; display: grid; grid-template-rows: var(--h-title) minmax(0, 1fr) auto; background: var(--canvas); color: var(--text); }
+  .ptitle { display: flex; align-items: center; justify-content: space-between; padding-left: 18px; }
+  .ptitle .name { font-size: var(--fs-small); color: var(--text-2); font-weight: 600; }
+  .ptitle .caps { display: flex; height: 100%; }
+  .ptitle .cb { width: 46px; height: var(--h-title); display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }
+  .ptitle .cb:hover { background: var(--control-hover); color: var(--text); }
+  .ptitle .cb.close:hover { background: #C42B1C; color: #fff; }
+  .ptitle .cb svg { width: 11px; height: 11px; stroke: currentColor; fill: none; stroke-width: 1.15; stroke-linecap: round; }
+  .pbody { overflow-y: auto; padding: 16px 24px 12px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .pbody::-webkit-scrollbar { width: 8px; }
+  .pbody::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+  .page { max-width: 900px; margin: 0 auto; }
+  .pg-title { font-family: var(--font-display); font-size: 26px; font-weight: 650; line-height: 1.25; margin: 4px 0 4px; }
+  .pg-desc { font-size: 13px; color: var(--text-3); line-height: 1.65; margin: 0; }
+  .pcard { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); padding: 16px; margin-bottom: 12px; }
+  .enable-card { margin-top: 18px; padding: 14px 16px; }
+  .settings-card { margin-top: 18px; }
+  .fl { display: block; font-size: 13px; color: var(--text-2); margin: 14px 0 5px; }
+  .fl.first { margin-top: 0; }
+  .pi { width: 100%; height: 42px; border-radius: 6px; background: var(--input); border: 1px solid var(--input-border); color: var(--text); padding: 0 12px; font-size: 14px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pi.ro { color: var(--text-2); }
+  .pi.mono { font-family: var(--font-mono); font-size: 13px; }
+  .pi.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pbtn { height: 40px; padding: 0 13px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--control); color: var(--text); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background .14s var(--ease-out), border-color .14s var(--ease-out); white-space: nowrap; }
+  .pbtn:hover { background: var(--control-hover); }
+  .pbtn.primary { background: var(--fill); border-color: var(--fill); color: #fff; }
+  .pbtn.primary:hover { background: var(--fill-hover); }
+  .pbtn.subtle { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .psel { height: 40px; border-radius: 6px; border: 1px solid var(--input-border); background: var(--input); display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 14px; width: 100%; }
+  .psel .chev { width: 12px; height: 12px; color: var(--text-3); stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .slider-row { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  .slider { flex: 1; height: 4px; border-radius: 2px; background: var(--control-hover); position: relative; }
+  .slider .fill { position: absolute; inset: 0 82% 0 0; background: var(--accent); border-radius: 2px; }
+  .slider .thumb { position: absolute; left: 18%; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--elevated); border: 2px solid var(--accent); transform: translate(-50%, -50%); }
+  .slider-pct { margin-left: auto; font-family: var(--font-mono); font-size: 13px; color: var(--text-2); padding-top: 6px; }
+  .check-row { display: inline-flex; align-items: center; gap: 9px; min-height: 32px; font-size: 15px; font-weight: 500; }
+  .check-row .box { width: 17px; height: 17px; border-radius: 4px; border: 1px solid var(--input-border); background: var(--input); display: inline-flex; align-items: center; justify-content: center; color: transparent; flex: none; }
+  .check-row.is-checked .box { background: var(--fill); border-color: var(--fill); color: #fff; }
+  .check-row .box svg { width: 11px; height: 11px; stroke-width: 2.2; }
+  .preview { min-height: 220px; margin-top: 18px; border-radius: 10px; border: 1px solid var(--border); overflow: hidden; background: #0D0F13; position: relative; display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 13px; }
+  .preview .art { position: absolute; inset: 0; background:
+      radial-gradient(60% 70% at 18% 25%, rgba(107,180,255,.24), transparent 60%),
+      radial-gradient(55% 70% at 80% 30%, rgba(61,220,132,.13), transparent 65%),
+      linear-gradient(160deg, #111318 0%, #181B21 46%, #0D0F13 100%); opacity: .95; }
+  .preview .verse { position: absolute; inset: 0; opacity: .22; font-family: var(--font-mono); font-size: 22px; color: var(--accent); display: flex; align-items: center; justify-content: center; letter-spacing: .35em; }
+  .preview .label { position: relative; z-index: 2; padding: 5px 10px; border-radius: 6px; background: rgba(9,10,13,.55); border: 1px solid var(--border); color: var(--text-2); }
+  .pfooter { padding: 10px 16px; background: var(--raised); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .pin-toggle { height: 30px; min-width: 52px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--input-border); background: var(--input); color: var(--text-2); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body class="theme-dark">
+<div class="plugin-win">
+  <header class="ptitle">
+    <span class="name">背景图片</span>
+    <div class="caps">
+      <span class="cb" title="最小化"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></span>
+      <span class="cb" title="最大化"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx=".5"/></svg></span>
+      <span class="cb close" title="关闭"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></span>
+    </div>
+  </header>
+
+  <div class="pbody">
+    <div class="page">
+      <h1 class="pg-title">背景图片</h1>
+      <p class="pg-desc">在 DuCom 整个主窗口底层显示一张自定义背景图片，不影响日志选择、复制和分屏操作。</p>
+
+      <section class="pcard enable-card">
+        <span class="check-row is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span>启用背景图</span>
+      </section>
+
+      <section class="pcard settings-card">
+        <label class="fl first">图片文件</label>
+        <div class="pi mono ro">C:\Users\24911\Pictures\photo\anime\anime-453.jpg</div>
+        <div class="row" style="margin-top:8px">
+          <button class="pbtn">选择图片...</button>
+          <button class="pbtn">选择目录...</button>
+          <button class="pbtn">下一张</button>
+        </div>
+
+        <label class="fl">图片文件夹</label>
+        <div class="pi ro">C:\Users\24911\Pictures\photo\anime</div>
+
+        <label class="fl">播放模式</label>
+        <div class="psel"><span>随机轮播</span><svg class="chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></div>
+
+        <label class="fl">背景图不透明度</label>
+        <div class="slider-row">
+          <div class="slider" style="width:100%"><div class="fill"></div><div class="thumb"></div></div>
+        </div>
+        <div class="slider-pct" style="text-align:right">18%</div>
+
+        <label class="fl">定时切换间隔（秒）</label>
+        <div class="pi mono" style="width:100%">300</div>
+        <div style="margin-top:14px"><button class="pbtn">恢复默认参数</button></div>
+      </section>
+
+      <section class="preview">
+        <div class="art"></div>
+        <div class="verse">DUCOM</div>
+        <div class="label">背景图片预览</div>
+      </section>
+    </div>
+  </div>
+
+  <footer class="pfooter">
+    <button class="pin-toggle">置顶</button>
+    <button class="pbtn">关闭</button>
+  </footer>
+</div>
+<script src="replica.js"></script>
+</body>
+</html>

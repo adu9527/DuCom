@@ -15,7 +15,7 @@
 
             <!-- An implicit Window style alone does not match FluentWindow subclasses. -->
             <Style x:Key="Style.ApplicationWindow" TargetType="Window">
-                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+                <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
                 <Setter Property="FontSize" Value="{DynamicResource Fs.Body}" />
                 <Setter Property="FontWeight" Value="Normal" />
                 <Setter Property="UseLayoutRounding" Value="True" />

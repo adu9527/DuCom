@@ -47,8 +47,8 @@
                 </Border>
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch"/>
                 <Border Grid.Column="2" Padding="8" Background="{DynamicResource Brush.PanelSurface}" BorderBrush="{DynamicResource Brush.PanelBorder}" BorderThickness="1" CornerRadius="8">
-                    <TabControl><TabItem Header="{DynamicResource Analysis.Hex}"><TextBox x:Name="HexText" FontFamily="Consolas" IsReadOnly="True" TextWrapping="Wrap"/></TabItem>
-                    <TabItem Header="{DynamicResource Analysis.Ascii}"><TextBox x:Name="AsciiText" FontFamily="Consolas" IsReadOnly="True" TextWrapping="Wrap"/></TabItem>
+                    <TabControl><TabItem Header="{DynamicResource Analysis.Hex}"><TextBox x:Name="HexText" FontFamily="{DynamicResource Font.Mono}" IsReadOnly="True" TextWrapping="Wrap"/></TabItem>
+                    <TabItem Header="{DynamicResource Analysis.Ascii}"><TextBox x:Name="AsciiText" FontFamily="{DynamicResource Font.Mono}" IsReadOnly="True" TextWrapping="Wrap"/></TabItem>
                     <TabItem Header="{DynamicResource Analysis.Diagnostics}"><TextBox x:Name="DiagnosticText" IsReadOnly="True" TextWrapping="Wrap"/></TabItem></TabControl>
                 </Border>
             </Grid>

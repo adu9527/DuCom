@@ -336,6 +336,17 @@
     <system:String x:Key="Ab.Done">下载完成，{0} 已恢复并收到数据。请核对启动日志。</system:String>
     <system:String x:Key="Ab.Uncertain">任务未完成：{0}&#10;工作目录：{1}&#10;请查看「定位本次 DuCom 系统日志」。若下载器仍在运行，核实状态前请勿再次烧录。</system:String>
     <system:String x:Key="Ab.Built">编译成功，未启动下载。固件：{0}</system:String>
+    <system:String x:Key="EarQuery.Title">耳机协议与耳别查询…</system:String>
+    <system:String x:Key="EarQuery.Invalid">请选中已打开的 115200 8N1 蓝牙 SPP 会话，停用定时发送和命令组，并确认端口可见且未被占用。</system:String>
+    <system:String x:Key="EarQuery.Confirm">确认 {0} 是兼容产测协议的耳机 SPP？仅发送一次查询 55 AA 00 03 90 01 00 02（无换行），不修改设备配置。请勿在未知设备上执行。</system:String>
+    <system:String x:Key="EarQuery.Unknown">未确认有效应答或目标已改变。未自动重试。</system:String>
+    <system:String x:Key="EarQuery.Result">{0} · 协议 {1}.{2} · {3} · CRC 正确</system:String>
+    <system:String x:Key="EarQuery.left">左耳</system:String>
+    <system:String x:Key="EarQuery.right">右耳</system:String>
+    <system:String x:Key="Menu.File.LogAccess">CLI 日志授权…</system:String>
+    <system:String x:Key="LogAccess.Invalid">请先打开并选中一个未隐藏的串口会话。</system:String>
+    <system:String x:Key="LogAccess.Prompt">允许持有下方句柄的同用户程序，在 10 分钟内读取 {0} 的近期和新增接收日志？包括未过滤文本，可能含敏感信息。复制句柄后点确定；再次选择此菜单立即撤销。请勿分享句柄。</system:String>
+    <system:String x:Key="LogAccess.Revoked">已停止 CLI 日志共享。</system:String>
     <system:String x:Key="Menu.File.SaveVisibleLog">保存当前可见日志</system:String>
     <system:String x:Key="Menu.File.SaveLogAs">日志另存为</system:String>
     <system:String x:Key="Menu.File.SaveAsText">保存为文本</system:String>
@@ -352,6 +363,7 @@
     <system:String x:Key="Menu.Tools.Theme">主题</system:String>
     <system:String x:Key="Menu.Tools.Theme.Light">浅色</system:String>
     <system:String x:Key="Menu.Tools.Theme.Dark">深色</system:String>
+    <system:String x:Key="Menu.Tools.Theme.System">跟随系统</system:String>
     <system:String x:Key="Menu.Tools.Skin">皮肤材质</system:String>
     <system:String x:Key="Menu.Tools.Skin.Solid">纯色</system:String>
     <system:String x:Key="Menu.Tools.Sidebar">侧边栏</system:String>

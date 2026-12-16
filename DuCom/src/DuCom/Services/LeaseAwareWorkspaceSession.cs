@@ -10,6 +10,17 @@ namespace DuCom.Services;
 internal sealed class LeaseAwareWorkspaceSession(IWorkspaceSession inner, SerialLeaseCoordinator leases) : IWorkspaceSession
 {
     private SessionFaultSnapshot? _openFault;
+
+    internal Task<EarVersionReply?> QueryVersionAsync(EarVersionQuery query, Guid generation,
+        Func<bool, Task<bool>> stillApproved, CancellationToken token) => leases.RunPortOperationAsync(Settings.PortName, async () =>
+        {
+            token.ThrowIfCancellationRequested();
+            bool held = leases.SnapshotHeldPorts([Settings.PortName])[0];
+            if (inner is not SerialWorkspaceSession serial || RuntimeGeneration != generation ||
+                !await stillApproved(held).ConfigureAwait(false) || held || token.IsCancellationRequested)
+                throw new InvalidOperationException("Approval no longer valid.");
+            return await serial.QueryVersionAsync(query, generation, token).ConfigureAwait(false);
+        });
     public string RuntimeId => inner.RuntimeId;
     public Guid? RuntimeGeneration => inner.RuntimeGeneration;
     public SerialPortSettings Settings => inner.Settings;

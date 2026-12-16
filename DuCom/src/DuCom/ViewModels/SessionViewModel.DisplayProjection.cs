@@ -265,9 +265,12 @@ public partial class SessionViewModel
         return true;
     }
 
+    internal long DisplayEpoch { get; private set; }
+
     [RelayCommand]
     public void ClearDisplay()
     {
+        DisplayEpoch++;
         _session.ClearDisplay();
         VisibleLines.Clear();
         _visibleCharacterCount = 0;

@@ -111,7 +111,7 @@
                  behaviors:ListBoxAutoScrollBehavior.IsEnabled="True">
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding Text}" FontFamily="Cascadia Mono, Consolas" />
+                    <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource Font.Mono}" />
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>

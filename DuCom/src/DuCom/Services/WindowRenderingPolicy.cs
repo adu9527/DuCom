@@ -19,7 +19,7 @@ internal static class WindowRenderingPolicy
 
     internal static void Apply(Window window)
     {
-        Default(Control.FontFamilyProperty, new FontFamily("Segoe UI, Microsoft YaHei UI"));
+        Default(Control.FontFamilyProperty, new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"));
         Default(Control.FontSizeProperty, 14d);
         Default(Control.FontWeightProperty, FontWeights.Normal);
         Default(FrameworkElement.UseLayoutRoundingProperty, true);

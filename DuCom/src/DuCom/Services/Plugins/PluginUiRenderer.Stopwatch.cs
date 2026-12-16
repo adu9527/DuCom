@@ -35,7 +35,7 @@ public static partial class PluginUiRenderer
         clockCard.SetResourceReference(Border.BorderBrushProperty, "Brush.PanelBorder");
         TextBlock clock = new()
         {
-            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
             FontSize = 44,
             FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -128,7 +128,7 @@ public static partial class PluginUiRenderer
             // caption of the button above and nudges the key chips visually to the left.
             keyButton.HorizontalAlignment = HorizontalAlignment.Left;
             keyButton.Margin = new Thickness(14, 0, 0, 0);
-            keyButton.FontFamily = new System.Windows.Media.FontFamily("Consolas");
+            keyButton.FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas");
             System.Windows.Controls.ToolTipService.SetToolTip(keyButton, Application.Current.TryFindResource(tooltipResource) as string ?? tooltipFallback);
             keyButton.Click += (_, _) =>
             {
@@ -329,7 +329,7 @@ public static partial class PluginUiRenderer
         TextBlock cell = new()
         {
             Text = text,
-            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
             FontSize = isHeader ? 12.5 : 14,
             Foreground = System.Windows.Media.Brushes.Transparent,
             Padding = new Thickness(6, isHeader ? 2 : 5, 6, isHeader ? 2 : 5),

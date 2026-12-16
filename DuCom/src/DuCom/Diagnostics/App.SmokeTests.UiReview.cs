@@ -19,9 +19,13 @@ public partial class App
             foreach (string theme in new[] { "Dark", "Light" })
             {
                 ApplyTheme(theme);
+                await Task.Delay(200);
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                owner.UpdateLayout();
+                CaptureReviewPng(owner, Path.Combine(outputDirectory, $"{theme}-main-100.png"), 96);
                 SettingsWindow settings = new() { Owner = owner, DataContext = owner.DataContext };
                 settings.Show();
-                foreach (int category in new[] { 0, 1, 3, 4, 5, 6 })
+                foreach (int category in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 })
                 {
                     settings.SelectCategory(category);
                     await Task.Delay(250);

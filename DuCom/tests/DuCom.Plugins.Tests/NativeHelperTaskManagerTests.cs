@@ -81,7 +81,7 @@ public sealed class NativeHelperTaskManagerTests : IDisposable
 
     private NativeHelperTaskManager CreateManager(BudgetGovernor? memoryMonitor = null)
     {
-        string source = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "DuCom.NativeHelperTestBed", "bin", "Debug", "net10.0", "win-x86", "DuCom.NativeHelperTestBed.exe");
+        string source = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "DuCom.NativeHelperTestBed", "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "net10.0", "win-x86", "DuCom.NativeHelperTestBed.exe");
         source = Path.GetFullPath(source);
         Assert.True(File.Exists(source), source);
         string package = Path.Combine(_root, "package");

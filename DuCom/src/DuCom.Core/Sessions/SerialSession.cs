@@ -190,11 +190,14 @@ public sealed partial class SerialSession : IAsyncDisposable
             fault);
     }
 
-    public async ValueTask SendAsync(
-        SendMode mode,
-        string text,
-        NewlinePolicy newline,
-        CancellationToken cancellationToken = default)
+    public ValueTask SendAsync(SendMode mode, string text, NewlinePolicy newline, CancellationToken cancellationToken = default) =>
+        SendCoreAsync(mode, text, newline, null, cancellationToken);
+
+    internal ValueTask SendQueryAsync(Guid generation, CancellationToken token) =>
+        SendCoreAsync(SendMode.Hex, EarVersionQuery.RequestHex, NewlinePolicy.None, generation, token);
+
+    private async ValueTask SendCoreAsync(SendMode mode, string text, NewlinePolicy newline,
+        Guid? requiredGeneration, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -206,6 +209,9 @@ public sealed partial class SerialSession : IAsyncDisposable
                 throw new InvalidOperationException("Serial session must be open before sending.");
             }
 
+            if (requiredGeneration.HasValue && (RuntimeGeneration != requiredGeneration || _settings is not
+                { BaudRate: 115200, DataBits: 8, Parity: System.IO.Ports.Parity.None, StopBits: System.IO.Ports.StopBits.One }))
+                throw new InvalidOperationException("The approved session changed.");
             Encoding encoding = Encoding.GetEncoding(_settings.EncodingName);
             byte[] payload = mode switch
             {

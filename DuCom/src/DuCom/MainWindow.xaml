@@ -83,6 +83,8 @@
                             <MenuItem Command="{Binding ImportConfigurationCommand}" Header="{DynamicResource Menu.File.ImportConfig}" />
                             <MenuItem Command="{Binding ExportConfigurationCommand}" Header="{DynamicResource Menu.File.ExportConfig}" />
                             <Separator />
+                            <MenuItem Command="{Binding QueryEarVersionCommand}" Header="{DynamicResource EarQuery.Title}" />
+                            <MenuItem Command="{Binding ManageLogAccessCommand}" Header="{DynamicResource Menu.File.LogAccess}" />
                             <MenuItem Command="{Binding OpenLogFolderCommand}" Header="{DynamicResource Log.OpenFolder}" />
                             <MenuItem Command="{Binding OpenApplicationFolderCommand}" Header="{DynamicResource Menu.File.AppFolder}" />
                             <MenuItem Command="{Binding ExitApplicationCommand}" Header="{DynamicResource Menu.File.Exit}" />
@@ -157,6 +159,7 @@
                                 <MenuItem Header="{DynamicResource Menu.Tools.Theme}">
                                     <MenuItem Command="{Binding ApplyLightThemeCommand}" Header="{DynamicResource Menu.Tools.Theme.Light}" IsCheckable="True" IsChecked="{Binding IsLightTheme, Mode=OneWay}" />
                                     <MenuItem Command="{Binding ApplyDarkThemeCommand}" Header="{DynamicResource Menu.Tools.Theme.Dark}" IsCheckable="True" IsChecked="{Binding IsDarkTheme, Mode=OneWay}" />
+                                    <MenuItem Command="{Binding ApplySystemThemeCommand}" Header="{DynamicResource Menu.Tools.Theme.System}" IsCheckable="True" IsChecked="{Binding IsSystemTheme, Mode=OneWay}" />
                                 </MenuItem>
                             <MenuItem Header="{DynamicResource Settings.Language}">
                                 <MenuItem Command="{Binding ApplyChineseLanguageCommand}" Header="简体中文" IsCheckable="True" IsChecked="{Binding IsChineseLanguage, Mode=OneWay}" />
@@ -227,11 +230,25 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MaxWidth="215"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="2*" MaxWidth="455"/></Grid.ColumnDefinitions>
                     <Border BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Brush.PanelBorder}" Margin="0,5,0,5"/>
                     <Button Style="{StaticResource Style.TopNavButton}" Click="AbProject_Click" ToolTip="{Binding AbProjectPath}" HorizontalContentAlignment="Stretch" Padding="8,0">
-                        <DockPanel><TextBlock DockPanel.Dock="Right" Text=" ▾"/><TextBlock DockPanel.Dock="Right" Text="{Binding AbTargetName}"/><TextBlock DockPanel.Dock="Right" Text=" / "/><TextBlock Text="{Binding AbRemark}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding AbRemark}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Margin="5,0,0,0" Text="/" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Margin="5,0,0,0" Text="{Binding AbTargetName}" Foreground="{DynamicResource Brush.TextSecondary}"
+                                       TextWrapping="NoWrap" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="3" Margin="4,0,0,0" FontSize="12" Foreground="{DynamicResource Brush.TextMuted}"
+                                           Symbol="ChevronDown24" VerticalAlignment="Center" />
+                        </Grid>
                     </Button>
-                    <Button Grid.Column="1" Padding="6,0" Command="{Binding RunAbCommand}">
+                    <Button Grid.Column="1" Padding="10,0" Command="{Binding RunAbCommand}">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource Style.TopNavButton}">
+                            <Style TargetType="Button" BasedOn="{StaticResource Style.ToolbarSubtle}">
                                 <Setter Property="Content" Value="{DynamicResource Ab.Build}" />
                                 <Setter Property="ToolTip" Value="{DynamicResource Ab.FlashToggleHint}" />
                                 <Setter Property="CommandParameter" Value="build" />
@@ -243,6 +260,8 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding AbEraseOnce}" Value="True">
                                         <Setter Property="Content" Value="{DynamicResource Ab.EraseQuick}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
                                         <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                                         <Setter Property="ToolTip" Value="{DynamicResource Ab.EraseHint}" />
                                     </DataTrigger>
@@ -250,7 +269,10 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Grid.Column="2" Style="{StaticResource Style.TopNavButton}" Content="▾" Padding="4,0" MinWidth="19" Click="TopMenuButton_Click" AutomationProperties.Name="{DynamicResource Ab.Tools}">
+                    <Button Grid.Column="2" Style="{StaticResource Style.TopNavButton}" Padding="0" MinWidth="24" Width="24" Click="TopMenuButton_Click" AutomationProperties.Name="{DynamicResource Ab.Tools}">
+                        <Path Data="M 0,0 L 4.5,4.5 L 9,0" Width="9" Height="4.5" Stroke="{DynamicResource Brush.TextSecondary}" StrokeThickness="1.5"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Button.ContextMenu><ContextMenu Placement="Bottom">
                             <MenuItem Header="{DynamicResource Ab.EnableFlash}" IsCheckable="True" IsChecked="{Binding AbFlashEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleAbFlash}" ToolTip="{DynamicResource Ab.FlashToggleHint}" />
                             <Separator/>
@@ -282,50 +304,58 @@
                             <MenuItem Command="{Binding AbSetupCommand}" Header="{DynamicResource Ab.Settings}" />
                         </ContextMenu></Button.ContextMenu>
                     </Button>
-                    <Button x:Name="AbPauseButton" Grid.Column="3" Width="28" Height="28" MinWidth="28" Padding="0" Margin="3,0"
+                    <Button x:Name="AbPauseButton" Grid.Column="3" Width="{DynamicResource Size.ToolbarControl}" Height="{DynamicResource Size.ToolbarControl}" MinWidth="28" Padding="0" Margin="4,0"
                             Style="{StaticResource Style.TopNavButton}" Command="{Binding AbPauseCommand}" IsEnabled="{Binding AbCanPause}"
                             ToolTipService.ShowOnDisabled="True" ToolTip="{Binding AbPauseHint}" AutomationProperties.Name="{Binding AbPauseHint}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="HitArea" Background="Transparent" CornerRadius="6">
-                                    <Grid Width="22" Height="22" IsHitTestVisible="False">
-                                        <Ellipse x:Name="Track" Margin="1.5" Stroke="{DynamicResource Brush.TextSecondary}" StrokeThickness="1.5" Opacity="0.6"/>
-                                        <Path x:Name="Arc" Data="M 11,1.5 A 9.5,9.5 0 0 1 20.5,11" Stroke="{DynamicResource Brush.Accent}"
-                                              StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed">
-                                            <Path.RenderTransform><RotateTransform CenterX="11" CenterY="11"/></Path.RenderTransform>
+                                <Border x:Name="HitArea" Background="{DynamicResource Brush.ControlSurface}" BorderBrush="{DynamicResource Brush.PanelBorder}"
+                                        BorderThickness="1" CornerRadius="16">
+                                    <Grid Width="16" Height="16" IsHitTestVisible="False">
+                                        <Ellipse x:Name="Track" Margin="1" Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.5" Opacity="0.35" Visibility="Collapsed" />
+                                        <Path x:Name="Arc" Data="M 8,1 A 7,7 0 0 1 15,8" Stroke="{DynamicResource Brush.Accent}"
+                                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed">
+                                            <Path.RenderTransform><RotateTransform CenterX="8" CenterY="8"/></Path.RenderTransform>
                                         </Path>
-                                        <Path x:Name="Glyph" Fill="{DynamicResource Brush.TextSecondary}" Data="M 7.5,7 H 10 V 15 H 7.5 Z M 12,7 H 14.5 V 15 H 12 Z"/>
+                                        <Path x:Name="Glyph" Fill="{DynamicResource Brush.TextMuted}"
+                                              Data="M 4.3,3.6 A 1.1,1.1 0 0 1 5.4,4.7 V 11.3 A 1.1,1.1 0 0 1 3.2,11.3 V 4.7 A 1.1,1.1 0 0 1 4.3,3.6 Z M 9.7,3.6 A 1.1,1.1 0 0 1 10.8,4.7 V 11.3 A 1.1,1.1 0 0 1 8.6,11.3 V 4.7 A 1.1,1.1 0 0 1 9.7,3.6 Z" />
                                     </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsEnabled" Value="True">
-                                        <Setter TargetName="Glyph" Property="Fill" Value="{DynamicResource Brush.Accent}"/>
+                                        <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                        <Setter TargetName="HitArea" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                        <Setter TargetName="Glyph" Property="Fill" Value="{DynamicResource Brush.Accent}" />
                                     </Trigger>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HitArea" Property="Background" Value="{DynamicResource Brush.PanelBorder}"/></Trigger>
-                                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Glyph" Property="Opacity" Value="0.55"/></Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource Brush.ControlHover}" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="HitArea" Property="Opacity" Value="0.72" />
+                                    </Trigger>
                                     <DataTrigger Binding="{Binding AbStateIcon}" Value="Paused">
-                                        <Setter TargetName="Glyph" Property="Data" Value="M 8.5,6.5 L 15.5,11 L 8.5,15.5 Z"/>
-                                        <Setter TargetName="Track" Property="Stroke" Value="{DynamicResource Brush.Accent}"/>
+                                        <Setter TargetName="Glyph" Property="Data" Value="M 5,3.4 A 0.8,0.8 0 0 1 6.2,2.7 L 12.6,7.1 A 0.8,0.8 0 0 1 12.6,8.9 L 6.2,13.3 A 0.8,0.8 0 0 1 5,12.6 Z" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding AbStateIcon}" Value="Wait">
-                                        <Setter TargetName="Glyph" Property="Data" Value="M 7.5,7.5 H 14.5 V 14.5 H 7.5 Z"/>
+                                        <Setter TargetName="Glyph" Property="Data" Value="M 5,4 H 11 A 1,1 0 0 1 12,5 V 11 A 1,1 0 0 1 11,12 H 5 A 1,1 0 0 1 4,11 V 5 A 1,1 0 0 1 5,4 Z" />
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Busy"><Setter TargetName="Glyph" Property="Opacity" Value="0.45"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Success"><Setter TargetName="Track" Property="Stroke" Value="{DynamicResource Brush.Success}"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Error"><Setter TargetName="Track" Property="Stroke" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Busy">
+                                        <Setter TargetName="Glyph" Property="Opacity" Value="0.42" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding AbIconSpinning}" Value="True">
-                                        <Setter TargetName="Track" Property="Opacity" Value="0.25"/>
-                                        <Setter TargetName="Arc" Property="Visibility" Value="Visible"/>
+                                        <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Track" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Arc" Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                     <MultiDataTrigger>
                                         <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding AbIconSpinning}" Value="True"/>
-                                            <Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-                                            <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                                            <Condition Binding="{Binding AbIconSpinning}" Value="True" />
+                                            <Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                                            <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True" />
                                         </MultiDataTrigger.Conditions>
                                         <MultiDataTrigger.EnterActions>
                                             <BeginStoryboard x:Name="AbSpin">
-                                                <Storyboard><DoubleAnimation Storyboard.TargetName="Arc" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1.1" RepeatBehavior="Forever"/></Storyboard>
+                                                <Storyboard><DoubleAnimation Storyboard.TargetName="Arc" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/></Storyboard>
                                             </BeginStoryboard>
                                         </MultiDataTrigger.EnterActions>
                                         <MultiDataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="AbSpin"/></MultiDataTrigger.ExitActions>
@@ -334,7 +364,23 @@
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
-                    <TextBlock Grid.Column="4" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Fs.Small}" Foreground="{DynamicResource Brush.TextPrimary}" Text="{Binding AbProgress}" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock Grid.Column="4" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Fs.Small}" FontWeight="Medium" Text="{Binding AbProgress}" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Success">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Error">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding AbStateIcon}" Value="Paused">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
                         <TextBlock.ToolTip><ToolTip MaxWidth="560"><StackPanel><TextBlock Text="{Binding AbProgress}" TextWrapping="Wrap"/><TextBlock Text="{Binding AbDetail}" TextWrapping="Wrap" Opacity="0.75"/></StackPanel></ToolTip></TextBlock.ToolTip>
                     </TextBlock>
                 </Grid>
@@ -347,31 +393,31 @@
                              VerticalAlignment="Center"
                              Orientation="Horizontal"
                             Visibility="{Binding ShowMemoryMonitor, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <Border Padding="8,4"
+                    <Border Padding="8,3"
                             Background="{DynamicResource Brush.PanelRaised}"
                             BorderBrush="{DynamicResource Brush.PanelBorder}"
-                            BorderThickness="2"
-                            CornerRadius="10">
+                            BorderThickness="1"
+                            CornerRadius="6">
                         <StackPanel Orientation="Horizontal">
                             <StackPanel Orientation="Horizontal" ToolTip="{Binding ElementName=ProcessMemoryTooltip, Path=Text}">
-                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="#1D9E75" />
-                                <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="{DynamicResource Fs.Small}"
-                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{DynamicResource Brush.Success}" />
+                                <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="{DynamicResource Fs.Caption}"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
                                            Text="{DynamicResource MemoryMonitor.TotalLabel}" />
                                 <TextBlock x:Name="ProcessMemoryText"
-                                           Margin="6,0,0,0"
+                                           Margin="5,0,0,0"
                                            VerticalAlignment="Center"
-                                           FontSize="{DynamicResource Fs.Small}"
-                                           FontWeight="Medium"
+                                           FontSize="{DynamicResource Fs.Caption}"
+                                           FontWeight="SemiBold"
                                            Foreground="{DynamicResource Brush.TextPrimary}"
                                            Text="-- MB" />
                                 <TextBlock x:Name="ProcessMemoryTooltip" Visibility="Collapsed" />
                             </StackPanel>
-                            <Border Width="2"
+                            <Border Width="1"
                                     Height="12"
                                     Margin="8,0"
                                     VerticalAlignment="Center"
-                                    Background="{DynamicResource Brush.PanelBorder}" />
+                                    Background="{DynamicResource Brush.Divider}" />
                             <StackPanel Orientation="Horizontal" ToolTip="{Binding ElementName=SystemMemoryTooltip, Path=Text}">
                                 <Ellipse x:Name="SystemMemoryDot"
                                          Width="6"
@@ -379,10 +425,10 @@
                                          VerticalAlignment="Center"
                                          Fill="{DynamicResource Brush.Success}" />
                                 <TextBlock x:Name="SystemMemoryText"
-                                           Margin="6,0,0,0"
+                                           Margin="5,0,0,0"
                                            VerticalAlignment="Center"
-                                           FontSize="{DynamicResource Fs.Small}"
-                                           FontWeight="Medium"
+                                           FontSize="{DynamicResource Fs.Caption}"
+                                           FontWeight="SemiBold"
                                            Foreground="{DynamicResource Brush.Success}"
                                            Text="--%" />
                                 <TextBlock x:Name="SystemMemoryTooltip" Visibility="Collapsed" />
@@ -784,6 +830,11 @@
                                               Header="{DynamicResource Menu.Tools.Theme.Dark}"
                                               IsCheckable="True"
                                               IsChecked="{Binding IsDarkTheme, Mode=OneWay}"
+                                              StaysOpenOnClick="True" />
+                                    <MenuItem Command="{Binding ApplySystemThemeCommand}"
+                                              Header="{DynamicResource Menu.Tools.Theme.System}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsSystemTheme, Mode=OneWay}"
                                               StaysOpenOnClick="True" />
                                 </MenuItem>
                                 <MenuItem Command="{Binding ToggleSettingsCommand}" Header="{DynamicResource Settings.MenuTitle}">
@@ -1404,7 +1455,7 @@
                                 </Canvas>
 
                                 <StackPanel Canvas.Left="40" Canvas.Top="458" Orientation="Horizontal">
-                                    <TextBlock FontFamily="Consolas" FontSize="{DynamicResource Fs.Xs}" Foreground="#486176" Text="SYS://SERIAL_LINK" />
+                                    <TextBlock FontFamily="{DynamicResource Font.Mono}" FontSize="{DynamicResource Fs.Xs}" Foreground="#486176" Text="SYS://SERIAL_LINK" />
                                     <Rectangle Width="8" Height="12" Margin="8,0,0,0" Fill="#42A5F5">
                                         <Rectangle.Style>
                                             <Style TargetType="Rectangle">
@@ -1429,7 +1480,7 @@
                                         </Rectangle.Style>
                                     </Rectangle>
                                 </StackPanel>
-                                <TextBlock Canvas.Right="40" Canvas.Top="458" FontFamily="Consolas" FontSize="{DynamicResource Fs.Xs}" Foreground="#486176" Text="READY  8N1  TX/RX" />
+                                <TextBlock Canvas.Right="40" Canvas.Top="458" FontFamily="{DynamicResource Font.Mono}" FontSize="{DynamicResource Fs.Xs}" Foreground="#486176" Text="READY  8N1  TX/RX" />
                             </Canvas>
                         </Viewbox>
                     </Grid>

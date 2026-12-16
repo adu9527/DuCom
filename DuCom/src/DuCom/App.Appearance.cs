@@ -48,13 +48,9 @@ public partial class App
 
     internal void ApplyTheme(string mode)
     {
-        CurrentThemeMode = string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
-        ApplicationTheme theme = CurrentThemeMode switch
-        {
-            "Light" => ApplicationTheme.Light,
-            _ => ApplicationTheme.Dark,
-        };
-        ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, true);
+        CurrentThemeMode = StartupOptions.NormalizeThemeMode(mode);
+        ApplicationTheme theme = ResolveTheme(CurrentThemeMode);
+        ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, false);
     }
 
     private void OnApplicationThemeChanged(ApplicationTheme currentApplicationTheme, System.Windows.Media.Color availableAccent) =>

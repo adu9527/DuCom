@@ -99,7 +99,7 @@ public partial class MainViewModel
         LogFontSize,
         LogFontFamily,
         ((App)Application.Current).CurrentLanguage,
-        ((App)Application.Current).CurrentThemeMode == "Light" ? "Light" : "Dark",
+        StartupOptions.NormalizeThemeMode(((App)Application.Current).CurrentThemeMode),
         ShowPortType,
         SearchOpacity,
         IsSidebarVisible,

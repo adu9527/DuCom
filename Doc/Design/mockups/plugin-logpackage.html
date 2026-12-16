@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DuCom · 插件界面复刻 · 日志打包</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { width: 1080px; height: 900px; overflow: hidden; background: #090A0D; }
+  body.theme-dark { color: var(--text); }
+  .plugin-win {
+    width: 1080px; height: 900px; display: grid; grid-template-rows: var(--h-title) minmax(0, 1fr) auto;
+    background: var(--canvas); color: var(--text);
+  }
+  .ptitle { display: flex; align-items: center; justify-content: space-between; padding-left: 18px; }
+  .ptitle .name { font-size: var(--fs-small); color: var(--text-2); font-weight: 600; }
+  .ptitle .caps { display: flex; height: 100%; }
+  .ptitle .cb { width: 46px; height: var(--h-title); display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }
+  .ptitle .cb:hover { background: var(--control-hover); color: var(--text); }
+  .ptitle .cb.close:hover { background: #C42B1C; color: #fff; }
+  .ptitle .cb svg { width: 11px; height: 11px; stroke: currentColor; fill: none; stroke-width: 1.15; stroke-linecap: round; }
+  .pbody { overflow-y: auto; padding: 16px 24px 12px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .pbody::-webkit-scrollbar { width: 8px; }
+  .pbody::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+  .page { max-width: 960px; margin: 0 auto; }
+  .pcard { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); padding: 16px; margin-bottom: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 28px 1fr; }
+  .sec { font-size: 16px; font-weight: 600; margin-bottom: 11px; }
+  .fl { display: block; font-size: 13px; color: var(--text-2); margin: 10px 0 4px; }
+  .fl:first-of-type { margin-top: 0; }
+  .pi { width: 100%; height: 42px; border-radius: 6px; background: var(--input); border: 1px solid var(--input-border); color: var(--text); padding: 0 12px; font-size: 14px; display: flex; align-items: center; }
+  .pi.ro { color: var(--text-2); }
+  .pi.area { height: auto; min-height: 64px; padding: 10px 12px; align-items: flex-start; line-height: 1.55; white-space: pre-wrap; }
+  textarea.pi { resize: none; display: block; font: inherit; outline: none; }
+  .pi:focus-within, .pi.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .pbtn { height: 40px; padding: 0 13px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--control); color: var(--text); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background .14s var(--ease-out), border-color .14s var(--ease-out); white-space: nowrap; }
+  .pbtn:hover { background: var(--control-hover); border-color: var(--border-strong); }
+  .pbtn.primary { background: var(--fill); border-color: var(--fill); color: #fff; }
+  .pbtn.primary:hover { background: var(--fill-hover); border-color: var(--fill-hover); }
+  .pbtn.subtle { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .row-flex { display: flex; align-items: center; gap: 10px; }
+  .rep-row { display: flex; gap: 10px; align-items: center; }
+  .rep-row .pi { flex: 1; }
+  .hint { font-size: 12.5px; color: var(--text-3); line-height: 1.65; margin-bottom: 10px; }
+  .sel-row { display: grid; grid-template-columns: 140px 1fr; align-items: center; margin: 5px 0; }
+  .check-row { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
+  .check-row .box { width: 17px; height: 17px; border-radius: 4px; border: 1px solid var(--input-border); background: var(--input); display: inline-flex; align-items: center; justify-content: center; color: transparent; flex: none; }
+  .check-row.is-checked .box { background: var(--fill); border-color: var(--fill); color: #fff; }
+  .check-row .box svg { width: 11px; height: 11px; stroke-width: 2.2; }
+  .actions { display: flex; justify-content: flex-end; gap: 0; margin-top: 14px; }
+  .actions .pbtn { margin-left: 10px; }
+  .pfooter { padding: 10px 16px; background: var(--raised); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .pin-toggle { height: 30px; min-width: 52px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--input-border); background: var(--input); color: var(--text-2); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+  .pin-toggle:hover { background: var(--control-hover); color: var(--text); }
+  .ghost { position: absolute; right: 16px; top: 50px; font-size: 11px; color: var(--text-3); }
+</style>
+</head>
+<body class="theme-dark">
+<div class="plugin-win">
+  <header class="ptitle">
+    <span class="name">日志打包</span>
+    <div class="caps">
+      <span class="cb" title="最小化"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></span>
+      <span class="cb" title="最大化"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx=".5"/></svg></span>
+      <span class="cb close" title="关闭"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></span>
+    </div>
+  </header>
+
+  <div class="pbody">
+    <div class="page">
+      <section class="pcard">
+        <div class="grid2">
+          <div>
+            <div class="sec">基本信息</div>
+            <label class="fl">当前时间（毫秒）</label>
+            <div class="pi ro mono" style="font-size:13px">2026-11-04 14:04:11.918</div>
+            <label class="fl">项目名称 *</label>
+            <div class="pi">HTS</div>
+            <label class="fl">测试人员 *</label>
+            <div class="pi">张三</div>
+            <label class="fl">设备软件版本</label>
+            <div class="pi">V001</div>
+            <label class="fl">复现概率</label>
+            <div class="pi">100%</div>
+          </div>
+          <div></div>
+          <div>
+            <div class="sec">问题信息</div>
+            <label class="fl">复现时间</label>
+            <div class="rep-row">
+              <div class="pi mono" style="font-size:13px">2026-11-04 14:04:10.868</div>
+              <button class="pbtn">复制时间</button>
+            </div>
+            <label class="fl">问题标题 *</label>
+            <div class="pi">1</div>
+            <label class="fl">输出目录 *</label>
+            <div class="rep-row">
+              <div class="pi">C:\Work Du\Tool\DuCom\Logs</div>
+              <button class="pbtn">选择目录...</button>
+            </div>
+            <div style="margin-top:10px">
+              <span class="check-row is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span>跟随日志目录</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pcard">
+        <div class="sec">选择日志窗口</div>
+        <div class="hint">默认选择全部当前已连接串口。右侧可填写设备名称，例如“左设备”或“右设备”，名称只用于压缩包内的日志副本。</div>
+        <div class="sel-row">
+          <span class="check-row"><span class="box"></span>COM51</span>
+          <div class="pi" style="width:100%">设备名</div>
+        </div>
+        <div class="sel-row">
+          <span class="check-row"><span class="box"></span>COM52</span>
+          <div class="pi" style="width:100%">设备名</div>
+        </div>
+        <button class="pbtn" style="margin-top:8px">刷新会话</button>
+      </section>
+
+      <section class="pcard">
+        <div class="sec">问题描述</div>
+        <label class="fl">问题现象</label>
+        <textarea class="pi area" rows="2" style="min-height:64px">测试过程中，从设备逐渐远离主设备并超过有效通信距离后，主从设备连接断开。随后将从设备重新移回正常通信距离，主设备未自动发起回连，连接状态持续显示为断开，业务数据无法恢复传输。等待较长时间后现象仍然存在，需要手动重启设备或重新触发连接流程才能恢复。</textarea>
+        <label class="fl">复现步骤</label>
+        <textarea class="pi area" rows="3" style="min-height:74px">1. 将两台设备分别连接至 COM51、COM52 并建立主从连接。
+2. 将测试人员姓名填写为“张三”，开始记录日志。
+3. 带着从设备逐渐远离主设备，直至连接断开。</textarea>
+        <label class="fl">备注</label>
+        <textarea class="pi area" rows="4" style="min-height:118px">在此填写补充说明、现场环境、复现次数等信息。</textarea>
+      </section>
+
+      <div class="actions">
+        <button class="pbtn">保存表单</button>
+        <button class="pbtn">关闭</button>
+        <button class="pbtn primary">打包</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="pfooter">
+    <button class="pin-toggle">置顶</button>
+    <button class="pbtn">关闭</button>
+  </footer>
+</div>
+<script src="replica.js"></script>
+</body>
+</html>

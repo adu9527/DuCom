@@ -48,7 +48,7 @@ public partial class App : Application, IDisposable
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
-        Dictionary<string, string> arguments = ParseArguments(e.Args);
+        Dictionary<string, string> arguments = StartupOptions.ParseArguments(e.Args);
         if (arguments.ContainsKey("plugin-enable-all-smoke"))
         {
             // The smoke executable is run from a disposable copy. Never load or save the
@@ -69,7 +69,7 @@ public partial class App : Application, IDisposable
         ApplicationThemeManager.Apply(
             applicationTheme,
             WindowBackdropType.Mica,
-            updateAccent: true);
+            updateAccent: false);
 
         // Stable DIP typography; PerMonitorV2 handles each window's monitor scale.
         // Apply before window construction so templates share the same type scale.
@@ -80,6 +80,8 @@ public partial class App : Application, IDisposable
             + $"DpiScale={Services.DensityService.DpiScale:F2}; Factor={Services.DensityService.Factor:F2}");
 
         _compositionRoot = new CompositionRoot();
+        var control = StartupOptions.ResolveControlAccess(arguments);
+        if (control.Enabled) _compositionRoot.StartLocalControl(control.SerialRead);
         DiagnosticLog?.Information("Creating main window.");
         MainWindow = _compositionRoot.CreateMainWindow();
         Services.TaskbarIconService.Attach(MainWindow);

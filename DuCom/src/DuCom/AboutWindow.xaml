@@ -71,11 +71,11 @@
                 <TextBlock Grid.Row="10" Style="{DynamicResource Style.MutedText}" Text="{DynamicResource About.QQGroup}" />
                 <TextBlock Grid.Row="10"
                            Grid.Column="2"
-                           FontFamily="Cascadia Mono, Consolas"
+                           FontFamily="{DynamicResource Font.Mono}"
                            FontWeight="SemiBold"
                            Text="{Binding QQGroupNumber, Mode=OneWay}" />
                 <TextBlock Grid.Row="12" Style="{DynamicResource Style.MutedText}" Text="{DynamicResource About.CurrentTime}" />
-                <TextBlock Grid.Row="12" Grid.Column="2" FontFamily="Cascadia Mono, Consolas" Text="{Binding CurrentTime}" />
+                <TextBlock Grid.Row="12" Grid.Column="2" FontFamily="{DynamicResource Font.Mono}" Text="{Binding CurrentTime}" />
             </Grid>
         </Border>
         <StackPanel Grid.Row="4"

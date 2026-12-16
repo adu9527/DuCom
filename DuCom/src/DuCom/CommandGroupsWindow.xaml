@@ -367,7 +367,7 @@
                             <StackPanel Grid.Column="1">
                                 <TextBlock Style="{DynamicResource Style.FieldLabel}" Text="{DynamicResource Commands.Payload}" />
                                 <TextBox Margin="0,4,16,0"
-                                         FontFamily="Consolas"
+                                         FontFamily="{DynamicResource Font.Mono}"
                                          Text="{Binding SelectedScriptCommand.PayloadText, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTip="{DynamicResource Commands.PayloadHint}" />
                             </StackPanel>

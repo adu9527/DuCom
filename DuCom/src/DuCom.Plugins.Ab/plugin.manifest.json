@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 1,
+  "id": "com.ducom.ab-toolchain",
+  "name": "中科蓝讯工具链",
+  "version": "1.1.0",
+  "protocolVersion": "1.0",
+  "minHostVersion": "0.0.1",
+  "entryAssembly": "DuCom.Plugins.Ab.dll",
+  "entryType": "DuCom.Plugins.Ab.Plugin",
+  "runtime": { "framework": "net10.0", "rid": "win-x64" },
+  "capabilities": ["menu"],
+  "permissions": [],
+  "defaultCulture": "zh-CN"
+}

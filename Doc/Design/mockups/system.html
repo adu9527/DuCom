@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DuCom · UI 设计系统</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { width: 1800px; overflow: hidden; }
+  body { background: var(--canvas); }
+  .board { padding: 38px 44px 46px; min-height: 100vh; }
+  .masthead { display: flex; justify-content: space-between; gap: 40px; align-items: flex-end; }
+  .masthead .left { max-width: 980px; }
+  .masthead h1 { font-family: var(--font-display); font-size: 38px; line-height: 1.16; margin: 6px 0 10px; letter-spacing: -.025em; font-weight: 700; }
+  .masthead p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
+  .meta-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 540px; }
+  .meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--raised); border: 1px solid var(--border); font-size: 12px; color: var(--text-2); white-space: nowrap; }
+  .meta-chip b { color: var(--text); font-weight: 600; }
+  .principles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 24px; }
+  .principle { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .principle .num { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-bottom: 7px; }
+  .principle .t { font-weight: 650; font-size: 14px; margin-bottom: 5px; }
+  .principle .d { font-size: 12.5px; color: var(--text-3); line-height: 1.65; }
+  .swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .swatch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+  .swatch { padding: 6px 0; }
+  .swatch .chip { width: 26px; height: 26px; border-radius: 6px; }
+  .swatch .name { font-size: 12px; }
+  .swatch .hex { font-size: 10.5px; }
+  .contrast { display: inline-block; margin-left: auto; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); }
+  .swatch { display: grid; grid-template-columns: 26px 1fr auto; column-gap: 10px; align-items: center; }
+  .swatch .meta { display: flex; flex-direction: column; gap: 1px; }
+  .type-table { width: 100%; border-collapse: collapse; }
+  .type-table td { padding: 11px 8px; border-top: 1px solid var(--divider); vertical-align: middle; }
+  .type-table tr:first-child td { border-top: 0; }
+  .type-table .tok { width: 160px; font-family: var(--font-mono); font-size: 11px; color: var(--accent); }
+  .type-table .spec { width: 200px; font-size: 11px; color: var(--text-3); line-height: 1.5; }
+  .type-sample-display { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+  .type-sample-title { font-family: var(--font-display); font-size: 20px; font-weight: 650; line-height: 1.25; }
+  .type-sample-heading { font-size: 15px; font-weight: 650; }
+  .type-sample-body { font-size: 14px; }
+  .type-sample-small { font-size: 13px; color: var(--text-2); }
+  .type-sample-caption { font-size: 12px; color: var(--text-3); }
+  .type-sample-log { font-family: var(--font-mono); font-size: 13px; color: var(--log-text); background: var(--log-bg); padding: 4px 8px; border-radius: 5px; display: inline-block; }
+  .type-sample-metric { font-family: var(--font-mono); font-size: 26px; font-weight: 600; color: var(--accent); letter-spacing: .02em; }
+  .control-grid { display: grid; grid-template-columns: 1.08fr .92fr; gap: 16px; }
+  .col-stack { display: flex; flex-direction: column; gap: 16px; }
+  .demo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .demo-row + .demo-label { margin-top: 16px; }
+  .demo-label { font-size: 11px; color: var(--text-3); margin-bottom: 0; }
+  .state-item { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 10.5px; color: var(--text-3); min-width: 64px; }
+  .state-item.center { align-items: center; }
+  .select-demo { position: relative; padding-bottom: 186px; }
+  .select-demo .popup { top: 40px; left: 0; min-width: 210px; }
+  .select-demo .select { height: var(--h-ctl); min-width: 210px; }
+  .swatch-mini { display: flex; gap: 6px; }
+  .swatch-mini i { width: 18px; height: 18px; border-radius: 5px; display: block; }
+  .pause-states { display: flex; gap: 14px; align-items: center; }
+  .state-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 90px; padding: 10px 4px; border-radius: 8px; background: var(--raised); border: 1px solid var(--border); font-size: 10.5px; color: var(--text-3); }
+  .state-tile .glyph-btn { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: var(--control); color: var(--text-2); }
+  .state-tile .glyph-btn.accent { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .state-tile .glyph-btn.danger { background: var(--danger-soft); border-color: rgba(255, 107, 107, .42); color: var(--danger); }
+  .state-tile .glyph-btn svg { width: 14px; height: 14px; }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 1.8px solid rgba(107, 180, 255, .25); border-top-color: var(--accent); }
+  .checkbox-before { position: relative; }
+  .plugin-check-compare { display: flex; gap: 24px; align-items: center; }
+  .plugin-check-compare .old { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-3); }
+  .old-box { width: 17px; height: 17px; border-radius: 4px; border: 1px solid var(--text-3); background: var(--control); display: flex; align-items: center; justify-content: center; }
+  .old-box svg { width: 11px; height: 11px; color: var(--accent); }
+  .motion-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .motion-tile { padding: 13px 14px; background: var(--raised); border: 1px solid var(--border); border-radius: 9px; }
+  .motion-tile .k { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-bottom: 5px; }
+  .motion-tile .k span:last-child { color: var(--text-3); }
+  .motion-tile .v { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .motion-tile .d { font-size: 11.5px; color: var(--text-3); line-height: 1.55; }
+  .matrix { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .matrix th { text-align: left; font-weight: 600; color: var(--text-3); font-size: 11px; padding: 0 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .matrix td { padding: 9px 10px; border-bottom: 1px solid var(--divider); color: var(--text-2); vertical-align: middle; }
+  .matrix td:first-child { color: var(--text); font-weight: 600; }
+  .matrix .mono { font-size: 11px; }
+  .tier-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 10.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+  .tier-chip.std { background: var(--control); color: var(--text-2); }
+  .tier-chip.compact { background: var(--warning-soft); color: var(--warning); }
+  .tier-chip.wide { background: var(--success-soft); color: var(--success); }
+  .two-col { display: grid; grid-template-columns: 1.15fr .85fr; gap: 16px; }
+  .rule-list { margin: 0; padding: 0; list-style: none; }
+  .rule-list li { position: relative; padding-left: 16px; font-size: 12.5px; color: var(--text-2); line-height: 1.7; }
+  .rule-list li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .rule-list li b { color: var(--text); font-weight: 600; }
+  .formula { margin-top: 10px; background: var(--log-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-2); line-height: 1.75; }
+  .formula b { color: var(--accent); font-weight: 600; }
+  .footer { margin-top: 28px; display: flex; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 11.5px; }
+  .footer b { color: var(--text-2); font-weight: 600; }
+  .before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ba-card { padding: 12px 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--raised); }
+  .ba-card .ba-h { font-size: 10.5px; color: var(--text-3); margin-bottom: 8px; letter-spacing: .04em; }
+  .old-pause { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid rgba(180,190,205,.4); display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
+  .old-pause svg { width: 13px; height: 13px; }
+  .arrow-inline { color: var(--text-3); font-family: var(--font-mono); }
+</style>
+</head>
+<body class="theme-dark">
+<div class="board">
+  <div class="masthead">
+    <div class="left">
+      <div class="eyebrow">DuCom · UI DESIGN PROPOSAL v1 · 2026-12-16</div>
+      <h1>Graphite Instrument <span style="color:var(--accent)">·</span> 石墨蓝精密仪表</h1>
+      <p>把 Apple HIG 的清晰、克制与可访问性，翻译成适合 Windows 桌面串口 / 产测工具的高密度视觉系统。<br>品牌蓝只留给“主操作 / 当前连接 / 焦点”；其余靠三层石墨表面、细线层级和一致的字阶说话。本文件仅为设计稿，未改动源码。</p>
+    </div>
+    <div class="meta-chips">
+      <span class="meta-chip"><b>双主题</b> Dark / Light</span>
+      <span class="meta-chip"><b>系统字体</b> 零额外依赖</span>
+      <span class="meta-chip"><b>自适应</b> DPI × 逻辑工作区</span>
+      <span class="meta-chip"><b>插件</b> 仅视觉 / 动效，几何锁定</span>
+      <span class="meta-chip"><b>证据</b> 对照度实算 · 截图实拍审查</span>
+    </div>
+  </div>
+
+  <div class="principles">
+    <div class="principle">
+      <div class="num">01 / HIERARCHY</div>
+      <div class="t">三层表面，一条强调色</div>
+      <div class="d">Canvas → Panel → Raised 只拉开 5–7 个明度点；交界用 1px 细线而不是粗描边。蓝色只表达主操作、连接／选中与键盘焦点，成功/警告/危险各有语义色。</div>
+    </div>
+    <div class="principle">
+      <div class="num">02 / CONSISTENCY</div>
+      <div class="t">一个控件只有一副面孔</div>
+      <div class="d">主窗口、设置、插件页共享同一套 Button / Select / Input / Switch / FocusRing 视觉规范。消除“原生 Fluent 控件 + 手写模板 + 旧 Path 箭头”混搭。</div>
+    </div>
+    <div class="principle">
+      <div class="num">03 / PRECISION</div>
+      <div class="t">动效只解释状态，不表演</div>
+      <div class="d">只对 hover / pressed / focus / 开关滑块 / 下拉箭头旋转做 120–180ms 过渡；日志区零动效；尊重“减少动态效果”，绝不做布局位移或页面入场动画。</div>
+    </div>
+  </div>
+
+  <!-- Palette -->
+  <section class="section">
+    <div class="section-title"><h2>01 · 色彩令牌</h2><span>沿用现有品牌蓝；右侧数字为对白底的 WCAG 实算对比度。按 skill web-build 严格 4.5:1 全文字门槛，已修正浅色 muted / success / warning 原值不达标</span></div>
+    <div class="swatches">
+      <div class="card theme-dark" style="background:#0B0C10">
+        <div class="card-title"><span class="dot dot-accent"></span>Dark · 深色（默认）</div>
+        <div class="swatch-grid">
+          <div class="swatch"><span class="chip" style="background:#090A0D"></span><span class="meta"><span class="name">Canvas / Shell</span><span class="hex">#090A0D</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#111318"></span><span class="meta"><span class="name">Panel</span><span class="hex">#111318</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#181B21"></span><span class="meta"><span class="name">Raised / Card</span><span class="hex">#181B21</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#1F232B"></span><span class="meta"><span class="name">Elevated / Popup</span><span class="hex">#1F232B</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#282D36"></span><span class="meta"><span class="name">Hairline</span><span class="hex">#282D36</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#3C4350"></span><span class="meta"><span class="name">Border Strong</span><span class="hex">#3C4350</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#F4F6FA"></span><span class="meta"><span class="name">Text Primary</span><span class="hex">#F4F6FA</span></span><span class="contrast">17.3:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#B7BFCB"></span><span class="meta"><span class="name">Text Secondary</span><span class="hex">#B7BFCB</span></span><span class="contrast">10.0:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#8D96A5"></span><span class="meta"><span class="name">Text Muted</span><span class="hex">#8D96A5</span></span><span class="contrast">6.2:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#6BB4FF"></span><span class="meta"><span class="name">Accent / Focus</span><span class="hex">#6BB4FF</span></span><span class="contrast">8.5:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#2563EB"></span><span class="meta"><span class="name">Accent Fill</span><span class="hex">#2563EB · 白字 5.2:1</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#3DDC84"></span><span class="meta"><span class="name">Success</span><span class="hex">#3DDC84</span></span><span class="contrast">10.4:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#FFD166"></span><span class="meta"><span class="name">Warning</span><span class="hex">#FFD166</span></span><span class="contrast">12.9:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#FF6B6B"></span><span class="meta"><span class="name">Danger</span><span class="hex">#FF6B6B</span></span><span class="contrast">6.7:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#0D0F13"></span><span class="meta"><span class="name">Log Surface</span><span class="hex">#0D0F13</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#D8DDE6"></span><span class="meta"><span class="name">Log Text</span><span class="hex">#D8DDE6</span></span></div>
+        </div>
+      </div>
+      <div class="card theme-light" style="background:#FFFFFF">
+        <div class="card-title"><span class="dot dot-accent"></span>Light · 浅色</div>
+        <div class="swatch-grid">
+          <div class="swatch"><span class="chip" style="background:#F2F4F7"></span><span class="meta"><span class="name">Canvas / Shell</span><span class="hex">#F2F4F7</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#FFFFFF"></span><span class="meta"><span class="name">Panel</span><span class="hex">#FFFFFF</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#F8F9FB"></span><span class="meta"><span class="name">Raised / Card</span><span class="hex">#F8F9FB</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#FFFFFF"></span><span class="meta"><span class="name">Elevated / Popup</span><span class="hex">#FFFFFF + shadow</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#E2E6ED"></span><span class="meta"><span class="name">Hairline</span><span class="hex">#E2E6ED</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#C6CDD9"></span><span class="meta"><span class="name">Border Strong</span><span class="hex">#C6CDD9</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#1B1F27"></span><span class="meta"><span class="name">Text Primary</span><span class="hex">#1B1F27</span></span><span class="contrast">16.5:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#4F5967"></span><span class="meta"><span class="name">Text Secondary</span><span class="hex">#4F5967</span></span><span class="contrast">7.1:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#606A7B"></span><span class="meta"><span class="name">Text Muted</span><span class="hex">#606A7B</span></span><span class="contrast">5.5:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#0B5CD5"></span><span class="meta"><span class="name">Accent / Focus</span><span class="hex">#0B5CD5</span></span><span class="contrast">6.0:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#2563EB"></span><span class="meta"><span class="name">Accent Fill</span><span class="hex">#2563EB · 白字 5.2:1</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#0C6F3F"></span><span class="meta"><span class="name">Success</span><span class="hex">#0C6F3F</span></span><span class="contrast">6.3:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#8C5200"></span><span class="meta"><span class="name">Warning</span><span class="hex">#8C5200</span></span><span class="contrast">6.3:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#C62828"></span><span class="meta"><span class="name">Danger</span><span class="hex">#C62828</span></span><span class="contrast">5.6:1</span></div>
+          <div class="swatch"><span class="chip" style="background:#FFFFFF"></span><span class="meta"><span class="name">Log Surface</span><span class="hex">#FFFFFF</span></span></div>
+          <div class="swatch"><span class="chip" style="background:#1E232C"></span><span class="meta"><span class="name">Log Text</span><span class="hex">#1E232C</span></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Typography -->
+  <section class="section">
+    <div class="section-title"><h2>02 · 字体与字阶</h2><span>系统字体优先：Windows 11 用 Segoe UI Variable，Windows 10 自动回退 Segoe UI；中文统一 Microsoft YaHei UI</span></div>
+    <div class="card">
+      <div class="pill-row" style="margin-bottom:14px">
+        <span class="badge badge-accent">UI / 标题</span><span class="mono" style="font-size:12px;color:var(--text-2)">"Segoe UI Variable Text / Display", "Segoe UI", "Microsoft YaHei UI"</span>
+        <span style="width:12px"></span>
+        <span class="badge badge-accent">日志 / 数据</span><span class="mono" style="font-size:12px;color:var(--text-2)">"Cascadia Mono", "Consolas", "Microsoft YaHei UI"</span>
+      </div>
+      <table class="type-table">
+        <tr><td class="tok">Display / 28 · 34</td><td><div class="type-sample-display">DuCom 串口工作台</div></td><td class="spec">SemiBold 600–700 · 仅标题 / 品牌 / 大数字；不用于控件</td></tr>
+        <tr><td class="tok">Title / 20 · 28</td><td><div class="type-sample-title">设置 · 外观</div></td><td class="spec">SemiBold 650 · 页面标题</td></tr>
+        <tr><td class="tok">Heading / 15 · 22</td><td><div class="type-sample-heading">备份与恢复</div></td><td class="spec">SemiBold 650 · 卡片 / 分组标题</td></tr>
+        <tr><td class="tok">Body / 14 · 20</td><td><div class="type-sample-body">关闭窗口时最小化到任务栏</div></td><td class="spec">Regular 400 / Medium 500 · 正文与设置标签</td></tr>
+        <tr><td class="tok">Small / 13 · 18</td><td><div class="type-sample-small">连接　串口参数　编译并烧录</div></td><td class="spec">菜单、按钮、辅助文字、端口名（600）</td></tr>
+        <tr><td class="tok">Caption / 12 · 16</td><td><div class="type-sample-caption">管理窗口行为、串口列表、备份和运行保护。</div></td><td class="spec">说明、时间戳、状态、标签</td></tr>
+        <tr><td class="tok">Log / 13 · 20</td><td><div class="type-sample-log">[12:56:51.730] RC2M[0]: 2160799Hz, Counter: 44428</div></td><td class="spec">等宽；用户可调 12–20；行号弱化、正文高对比</td></tr>
+        <tr><td class="tok">Metric / 26–32</td><td><div class="type-sample-metric">CDD422A1</div></td><td class="spec">等宽 SemiBold · 校验码 / 秒表 / 统计数字（插件保持现有字号）</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- Components -->
+  <section class="section">
+    <div class="section-title"><h2>03 · 核心控件重设计</h2><span>悬停 / 聚焦 / 打开 / 禁用态成套定义；统一 1px 边框 + 3px 柔和聚焦光环</span></div>
+    <div class="control-grid">
+      <div class="col-stack">
+        <div class="card">
+          <div class="card-title">选择框 Select <span class="badge">替换截图中的“X10 / Debug ▾”与所有下拉</span></div>
+          <div class="select-demo">
+            <div class="demo-row" style="margin-top:0">
+              <div>
+                <div class="label">Default · 32</div>
+                <div class="select"><span class="value">1500000</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+              </div>
+              <div>
+                <div class="label">Hover</div>
+                <div class="select" style="background:var(--control-hover);border-color:var(--border-strong)"><span class="value">我的项目</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+              </div>
+              <div>
+                <div class="label">Open / Focus</div>
+                <div class="select is-open"><span class="value">X10 / Debug</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></div>
+              </div>
+            </div>
+            <div class="popup" style="display:block;position:relative;top:6px;width:240px">
+              <div class="menu-item is-selected"><span>Debug</span><svg class="ico ico-12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.2 8.4 3 3 6.6-7"/></svg></div>
+              <div class="menu-item"><span>Release</span><span></span></div>
+              <div class="menu-item"><span>Production</span><span></span></div>
+              <div class="menu-sep"></div>
+              <div class="menu-item" style="color:var(--text-3)"><span>管理构建目标…</span><span></span></div>
+            </div>
+          </div>
+          <div class="note" style="margin-top:12px">箭头：10–12px 线性 chevron，1.5px 圆头描边；打开时 150ms 旋转 180°，边框切到强调色并显示 3px 焦点光环。弹层：圆角 10、内边距 4、选项高 30；选中项 = 强调色柔和底 + 对勾，不以颜色作为唯一提示。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">开关 Switch <span class="badge badge-accent">主应用独立设置行：ON / OFF（用户确认）</span></div>
+          <div class="demo-row" style="align-items:center;gap:26px">
+            <div class="state-item"><div class="switch"><span></span></div><span>OFF</span></div>
+            <div class="state-item"><div class="switch is-on"><span></span></div><span>ON</span></div>
+            <div class="state-item"><div class="switch is-hover"><span></span></div><span>Hover</span></div>
+            <div class="state-item"><div class="switch is-fit is-focus"><span></span></div><span>Focus</span></div>
+            <div class="state-item"><div class="switch is-disabled"><span></span></div><span>Disabled</span></div>
+            <div class="state-item"><div class="switch is-on is-disabled"><span></span></div><span>On · disabled</span></div>
+          </div>
+          <div class="demo-row" style="margin-top:18px;gap:22px">
+            <div class="state-item" style="flex-direction:row;gap:10px"><div class="switch switch-sm is-on"><span></span></div><span>分组表单 Mini 34×20</span></div>
+            <div class="state-item" style="flex-direction:row;gap:12px"><div class="switch is-on"><span></span></div><span>标准 38×22</span></div>
+            <div class="state-item" style="flex-direction:row;gap:10px"><div class="switch switch-lg is-on"><span></span></div><span>宽松 42×24</span></div>
+          </div>
+          <div class="note" style="margin-top:12px">按 <b>toggles.md › Platform considerations › Desktop (macOS) → Switches</b>：分组表单可用 mini switch 保持行高；技能通常不建议把既有 CheckBox 直接替换为 Switch，本稿因用户明确要求采用 ON/OFF，仅用于独立单布尔设置行，多选/层级选项（插件日志窗口、BES 擦除选项等）仍保留复选框。整行命中 ≥44×32（视觉尺寸不变），轨道 150ms、滑块平移 160ms；禁用 42% 保留状态可读。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">图标语言 & 顶栏暂停控件 <span class="badge">回应截图批注</span></div>
+          <div class="before-after">
+            <div class="ba-card">
+              <div class="ba-h">旧 · 28px 圆环 + 粗块双竖线，状态语义靠环变色</div>
+              <div style="display:flex;align-items:center;gap:12px">
+                <div class="old-pause"><svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="3" height="10"/><rect x="9" y="3" width="3" height="10"/></svg></div>
+                <span class="arrow-inline">→</span>
+                <span style="font-size:12px;color:var(--text-2)">新：1.5px 线性图标 + 阶梯圆角；动作控件只表达“可执行的动作”，成功/错误交由右侧状态文字承载。</span>
+              </div>
+            </div>
+            <div class="ba-card">
+              <div class="ba-h">新 · 30×30 圆形按钮，图标 14px；会话关闭命中区 28×28（accessibility.md › Mobility：桌面默认 28、下限 20）</div>
+              <div class="pause-states">
+                <div class="state-tile"><span class="glyph-btn accent"><svg viewBox="0 0 16 16" fill="currentColor"><rect x="4.2" y="3.2" width="2.6" height="9.6" rx="1.1"/><rect x="9.2" y="3.2" width="2.6" height="9.6" rx="1.1"/></svg></span>运行中 · 暂停</div>
+                <div class="state-tile"><span class="glyph-btn"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.3v9.4c0 .5.5.8.9.5l7-4.7a.6.6 0 0 0 0-1l-7-4.7A.6.6 0 0 0 5 3.3Z"/></svg></span>已暂停 · 继续</div>
+                <div class="state-tile"><span class="glyph-btn"><div class="spin"></div></span>执行中 · 转圈</div>
+                <div class="state-tile"><span class="glyph-btn danger"><svg viewBox="0 0 16 16" fill="currentColor"><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1.3"/></svg></span>中止 / 停止</div>
+              </div>
+            </div>
+          </div>
+          <div class="demo-row" style="margin-top:14px;gap:10px">
+            <span class="badge"><svg class="ico ico-12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="m5.4 8.2 1.8 1.8 3.5-3.8"/></svg> 成功</span>
+            <span class="badge badge-success">烧录成功 · Success</span>
+            <span class="badge badge-warning">执行中 · Running</span>
+            <span class="badge badge-danger">失败 · Error</span>
+            <span class="note" style="margin-left:8px">状态 = 图标 + 文字 + 颜色三重编码；不再仅靠颜色。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-stack">
+        <div class="card">
+          <div class="card-title">按钮与图标按钮</div>
+          <div class="demo-row">
+            <button class="btn btn-primary">连接</button>
+            <button class="btn btn-subtle">编译并烧录</button>
+            <button class="btn">串口参数</button>
+            <button class="btn btn-ghost">清屏</button>
+            <button class="btn btn-danger">清空记录</button>
+          </div>
+          <div class="demo-row">
+            <button class="btn btn-icon btn-primary"><svg class="ico ico-14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 8h11.6M9.5 3.7 13.8 8l-4.3 4.3"/></svg></button>
+            <button class="btn btn-icon toggle-active"><svg class="ico ico-14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 4.5 4.5 4 4.5-4"/><path d="m3.5 8.5 4.5 4 4.5-4"/></svg></button>
+            <button class="btn btn-icon"><svg class="ico ico-14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5h6l3 3v8h-9z"/><path d="M9.5 2.5v3h3"/></svg></button>
+            <button class="btn btn-ghost btn-icon"><svg class="ico ico-14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5h8M6.2 4.2v7.3M9.8 4.2v7.3"/></svg></button>
+          </div>
+          <div class="divider-line"></div>
+          <div class="card-title" style="margin-bottom:8px">插件复选框 · 布局锁定 <span class="badge">仅替换视觉，不改 17 / 21px 占位</span></div>
+          <div class="plugin-check-compare">
+            <div class="old"><div class="old-box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></div><span>旧 · 空心描边勾</span></div>
+            <span class="arrow-inline">→</span>
+            <div class="state-item"><div class="checkbox is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span></div><span>新 · 17px 实心</span></div>
+            <div class="state-item"><div class="checkbox"><span class="box"></span></div><span>未选中</span></div>
+            <div class="state-item"><div class="checkbox checkbox-lg is-checked"><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.3 3 3 6.5-7"/></svg></span></div><span>BES 21px</span></div>
+          </div>
+          <div class="note" style="margin-top:10px">插件内布尔控件不换成 Switch：图标尺寸、文字起点、行高、命中区全部保持原值，只升级边框、填充、对勾与状态过渡，满足“零布局变化”。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">输入、滑块、分段与进度</div>
+          <div class="demo-row" style="margin-top:4px">
+            <div class="input" style="width:170px">COM3 · 1500000</div>
+            <div class="input" style="width:150px;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)">输入过滤关键字</div>
+          </div>
+          <div class="demo-row">
+            <div class="segmented" style="height:32px;padding:3px"><span class="seg is-on">简体中文</span><span class="seg">English</span></div>
+            <div style="width:140px"><div class="slider"><div class="fill"></div><div class="thumb"></div></div></div>
+            <span class="mono" style="font-size:11px;color:var(--text-3)">82%</span>
+          </div>
+          <div class="demo-row" style="align-items:center">
+            <div style="width:140px;height:5px;border-radius:3px;background:var(--control-hover);overflow:hidden"><div style="width:68%;height:100%;background:var(--accent);border-radius:3px"></div></div>
+            <span class="note">进度 5px · 圆角 · 语义色（运行 / 成功 / 失败）</span>
+          </div>
+          <div class="note" style="margin-top:10px">日志滚动条宽 8–10px、无箭头按钮、圆角滑块；设置窗口滚动条内收 10px，不再压住卡片圆角。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">顶栏命令条 · 细节标尺</div>
+          <div style="height:44px;border-radius:9px;border:1px solid var(--border);background:var(--canvas);display:flex;align-items:center;padding:0 10px;gap:4px;overflow:hidden">
+            <span class="menu-btn">文件</span><span class="menu-btn">视图</span>
+            <span class="title-sep" style="margin:0 6px 0 4px"></span>
+            <span class="project-chip" style="height:30px"><span class="proj">X10</span><span class="slash">/</span><span class="target">Debug</span><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></span>
+            <span class="split-action" style="height:30px"><span class="main"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 1.8 3.6 8.9h3.7L6.9 14.2l5.5-7.3H8.6l.2-5.1Z"/></svg>编译并烧录</span><span class="caret"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></span></span>
+            <span class="pause-btn" style="width:30px;height:30px"><svg viewBox="0 0 16 16"><rect x="4.2" y="3.2" width="2.6" height="9.6" rx="1.1"/><rect x="9.2" y="3.2" width="2.6" height="9.6" rx="1.1"/></svg></span>
+            <span class="ab-state" style="margin-left:6px"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="m5.1 8.2 2 2 3.8-4.1"/></svg>烧录成功</span>
+          </div>
+          <div class="note" style="margin-top:10px">高度：Standard 44 / Comfortable 46 / Wide 48；菜单项 30 高；项目选择、主操作、下拉箭头、暂停按钮全部对齐同一 30px 中线；记忆胶囊 28 高、单层 1px 边框。会话标签关闭按钮从旧 18×18 提高到 28×28 命中区（视觉图标仍 11px）。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Responsive -->
+  <section class="section">
+    <div class="section-title"><h2>04 · 1K / 2K / 4K 自适应规则</h2><span>“分辨率”不等于“物理像素宽度”：围绕 WPF PerMonitorV2，以系统缩放后的逻辑工作区选密度档位</span></div>
+    <div class="two-col">
+      <div class="card">
+        <table class="matrix">
+          <thead><tr><th>典型环境</th><th>物理分辨率</th><th>系统缩放</th><th>逻辑工作区 (DIP)</th><th>密度档位</th></tr></thead>
+          <tbody>
+            <tr><td>1K 笔记本</td><td class="mono">1920×1080</td><td class="mono">100%</td><td class="mono">1920×1080</td><td><span class="tier-chip std">Standard</span></td></tr>
+            <tr><td>1K 高缩放</td><td class="mono">1920×1080</td><td class="mono">125%</td><td class="mono">1536×864</td><td><span class="tier-chip compact">Compact</span></td></tr>
+            <tr><td>2K 标准</td><td class="mono">2560×1440</td><td class="mono">100%</td><td class="mono">2560×1440</td><td><span class="tier-chip">Comfortable</span></td></tr>
+            <tr><td>2K 125%</td><td class="mono">2560×1440</td><td class="mono">125%</td><td class="mono">2048×1152</td><td><span class="tier-chip std">Standard</span></td></tr>
+            <tr><td>4K 推荐</td><td class="mono">3840×2160</td><td class="mono">150%</td><td class="mono">2560×1440</td><td><span class="tier-chip">Comfortable</span></td></tr>
+            <tr><td>4K 200%</td><td class="mono">3840×2160</td><td class="mono">200%</td><td class="mono">1920×1080</td><td><span class="tier-chip std">Standard</span></td></tr>
+            <tr><td>4K @100%</td><td class="mono">3840×2160</td><td class="mono">100%</td><td class="mono">3840×2160</td><td><span class="tier-chip wide">Wide + 自动 UI 150% 建议</span></td></tr>
+          </tbody>
+        </table>
+        <div class="formula">
+          <b>logicalW</b> = PhysicalWidth / DpiScale　　<b>logicalH</b> = PhysicalHeight / DpiScale<br>
+          Compact: logicalW &lt; 1600 或 logicalH &lt; 860　·　Standard: 1600–2199　·　Comfortable: 2200–3199　·　Wide: ≥ 3200<br>
+          Auto UI Scale：物理宽 ≥ 3200 且 DpiScale ≤ 1.1 时建议 150%；写入“外观 → 界面缩放 跟随系统 / 125% / 150% / 200%”，默认跟随系统，不擅自覆盖系统 DPI；200% 对应 accessibility.md › Vision 的大字号可读性目标。
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">档位令牌（核心差异）</div>
+        <table class="matrix">
+          <thead><tr><th>令牌</th><th>Compact</th><th>Standard</th><th>Comfortable</th><th>Wide</th></tr></thead>
+          <tbody>
+            <tr><td>Body / Small / Caption</td><td class="mono">13 / 12 / 11</td><td class="mono">14 / 13 / 12</td><td class="mono">15 / 14 / 12</td><td class="mono">16 / 15 / 13</td></tr>
+            <tr><td>Title / Log</td><td class="mono">18 / 12</td><td class="mono">20 / 13</td><td class="mono">22 / 14</td><td class="mono">24 / 15</td></tr>
+            <tr><td>顶栏 / 表单控件</td><td class="mono">40 / 30</td><td class="mono">44 / 32</td><td class="mono">46 / 34</td><td class="mono">48 / 36</td></tr>
+            <tr><td>侧栏宽度</td><td class="mono">208</td><td class="mono">224</td><td class="mono">240</td><td class="mono">260</td></tr>
+            <tr><td>行高 / 圆角</td><td class="mono">40 · 6/8/10</td><td class="mono">44 · 6/10/12</td><td class="mono">48 · 7/11/14</td><td class="mono">52 · 8/12/16</td></tr>
+          </tbody>
+        </table>
+        <ul class="rule-list" style="margin-top:12px">
+          <li><b>按窗口所在显示器取值</b>：跨屏移动后等窗口稳定 150ms 再切换资源令牌；在途操作与选中项不变，布局自然换行而非缩放变形。</li>
+          <li><b>禁止整窗 Viewbox / 位图拉伸</b>：文字、细线、滚动条保持矢量与像素对齐；插件窗口尺寸继续受当前显示器工作区 <span class="mono">MaxWidth / MaxHeight</span> 限制。</li>
+          <li><b>插件几何锁定</b>：插件页不参与字号档位重排；只继承配色、字体栈与动效开启/关闭，窗口尺寸保持现状并钳制在当前工作区。</li>
+          <li><b>4K @100% 例外</b>：仅靠加 1–2px 字号不足以补偿像素密度；提供可选“界面缩放 150%/200%”并自动推荐，不强行对 4K@200% 二次放大。插件窗口因用户要求几何冻结，不应用应用内缩放，仅随系统 DPI 像素缩放。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Motion & scope -->
+  <section class="section">
+    <div class="section-title"><h2>05 · 交互动效与实施边界</h2><span>所有动效可中断、可关闭；系统 ClientAreaAnimation = false 时仅保留即时状态切换</span></div>
+    <div class="motion-grid">
+      <div class="motion-tile"><div class="k"><span>HOVER / FOCUS</span><span>140ms</span></div><div class="v">颜色与边框过渡</div><div class="d">背景、边框、前景色插值；不改变尺寸、不加位移，避免工具栏抖动。</div></div>
+      <div class="motion-tile"><div class="k"><span>PRESS</span><span>90ms</span></div><div class="v">按压反馈</div><div class="d">背景降低一档；仅圆形暂停/主发送按钮允许 scale 0.97–0.98，其余不缩放。</div></div>
+      <div class="motion-tile"><div class="k"><span>SWITCH / CHEVRON</span><span>160ms</span></div><div class="v">状态形变</div><div class="d">开关滑块平移 16px；下拉箭头旋转 180°；弹层淡入 + 4px 上移 140ms。</div></div>
+      <div class="motion-tile"><div class="k"><span>SPINNER / STATUS</span><span>900ms</span></div><div class="v">仅运行中旋转</div><div class="d">线性旋转 900ms/圈；完成/错误淡变 160ms；日志刷新与插件页重建不播放动画。</div></div>
+    </div>
+    <div class="card" style="margin-top:16px;display:flex;gap:24px;align-items:flex-start">
+      <div style="flex:1">
+        <div class="card-title" style="margin-bottom:8px">插件界面 · 视觉覆盖层清单（布局 / 交互零改动）</div>
+        <ul class="rule-list">
+          <li><b>允许：</b>颜色令牌、1px 边框、圆角、阴影、按钮/输入/下拉/复选框/滑块/表格/标签页的皮肤与状态过渡、统一窗口按钮图标笔触、弹层箭头样式、用户点击时的折叠箭头旋转。</li>
+          <li><b>禁止：</b>控件增删、换位、改尺寸/内边距/列宽/行高/字号档位/窗口大小、改文案、改命令绑定、改焦点顺序、改点击区域、改自动刷新逻辑。</li>
+          <li><b>宿主私有边界：</b>BES 属保留区；只允许宿主侧 <span class="mono">BesCompactStyles.xaml</span> 的皮肤映射，不改插件源码；任何跨边界改动需架构师批准。</li>
+        </ul>
+      </div>
+      <div style="width:420px">
+        <div class="card-title" style="margin-bottom:8px">Apple HIG 审查落点（社区 Skill 来源已标注）</div>
+        <div class="note">
+          已按 <b>dickwu/apple-design-skill</b>（commit <span class="mono">eb3fb3a</span>，独立社区项目，非 Apple 官方发布）完整读取其 SKILL 与 HIG 参考页，并按五镜法审查：可访问性 → 平台约定 → 视觉工艺 → 交互 → 文案。<br>
+          关键落点与引文：<span class="mono">accessibility.md › Vision / Mobility</span>（全文字 ≥ 4.5:1、桌面默认 28×28 下限 20×20）；<span class="mono">layout.md › Visual hierarchy / Adaptability</span>；<span class="mono">toggles.md › Desktop (macOS) → Switches</span>；<span class="mono">toolbars.md › Best practices</span>；<span class="mono">settings.md › Desktop (macOS)</span>；<span class="mono">motion.md › Best practices</span>；<span class="mono">dark-mode.md › Best practices</span>。权衡：用户要求保留底部工具栏与现有主题选项，因此保留 Windows 工程工具布局并把“跟随系统”设为默认；详见 Apple-HIG-Review.md。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">
+    <span><b>DuCom UI Redesign · Design Draft v2 · HTML 复刻</b> · 已按 dickwu/apple-design-skill 审查 · 未修改任何源码 / 项目依赖 / 私有插件</span>
+    <span>配对 HTML 复刻：01 主窗 1080p · 02 主窗 1440p · 03 主窗 4K · 04 设置双主题 · 05 插件皮肤 · 07 日志打包 · 08 背景图片 · 06 最小窗</span>
+  </div>
+</div>
+<script>
+if (location.search.includes('debug')) {
+  const d = document.createElement('div'); d.id = 'pageH';
+  d.textContent = Math.ceil(document.querySelector('.board').getBoundingClientRect().height);
+  document.body.appendChild(d);
+}
+</script>
+</body>
+</html>

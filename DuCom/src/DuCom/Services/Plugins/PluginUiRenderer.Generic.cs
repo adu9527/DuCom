@@ -102,6 +102,8 @@ public static partial class PluginUiRenderer
         root.UseLayoutRounding = true;
         System.Windows.Media.TextOptions.SetTextFormattingMode(root, System.Windows.Media.TextFormattingMode.Display);
         System.Windows.Media.TextOptions.SetTextRenderingMode(root, System.Windows.Media.TextRenderingMode.Auto);
+        System.Windows.Media.RenderOptions.SetClearTypeHint(root, System.Windows.Media.ClearTypeHint.Enabled);
+        System.Windows.Documents.TextElement.SetFontFamily(root, new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"));
         if (root is TextBlock text)
         {
             string brush = "Brush.TextPrimary";
