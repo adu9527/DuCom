@@ -145,7 +145,7 @@
    </Border>
   </Grid>
   <Grid Grid.Row="3" Margin="24,16"><Grid.ColumnDefinitions><ColumnDefinition Width="8"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <Ellipse Width="8" Height="8" Fill="{Binding StatusDotColor}" VerticalAlignment="Center"><Ellipse.Effect><DropShadowEffect Color="#10B981" BlurRadius="8" ShadowDepth="0" Opacity="{Binding StatusGlowOpacity}"/></Ellipse.Effect></Ellipse>
+   <Ellipse Width="8" Height="8" VerticalAlignment="Center"><Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Fill" Value="{DynamicResource Brush.StatusIdle}"/><Style.Triggers><DataTrigger Binding="{Binding ChecksumTone}" Value="verified"><Setter Property="Fill" Value="{DynamicResource Brush.Success}"/></DataTrigger><DataTrigger Binding="{Binding ChecksumTone}" Value="legacy"><Setter Property="Fill" Value="{DynamicResource Brush.Warning}"/></DataTrigger><DataTrigger Binding="{Binding ChecksumTone}" Value="error"><Setter Property="Fill" Value="{DynamicResource Brush.Danger}"/></DataTrigger></Style.Triggers></Style></Ellipse.Style><Ellipse.Effect><DropShadowEffect Color="#10B981" BlurRadius="8" ShadowDepth="0" Opacity="{Binding StatusGlowOpacity}"/></Ellipse.Effect></Ellipse>
    <TextBlock x:Name="StatusText" Grid.Column="2" Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}"/>
   </Grid>
   <Grid Grid.Row="1" Grid.RowSpan="2" Margin="12" Visibility="{Binding IsDragging, Converter={StaticResource BooleanVisibility}}" IsHitTestVisible="False">

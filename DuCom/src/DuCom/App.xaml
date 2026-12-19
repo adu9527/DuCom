@@ -11,6 +11,7 @@
                 <ResourceDictionary Source="Resources/CommonControls.xaml" />
                 <ResourceDictionary Source="Resources/DesignTokens.xaml" />
                 <ResourceDictionary Source="Resources/DesignTokens.Colors.Dark.xaml" />
+                <ResourceDictionary Source="Resources/CoverPalette.Dark.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- An implicit Window style alone does not match FluentWindow subclasses. -->

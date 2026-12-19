@@ -25,7 +25,7 @@ public sealed partial class AudioWindow : FluentWindow
     private readonly DispatcherTimer _playbackTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private IReadOnlyList<SpeechVoice> _voices = [];
     private int _voiceRevision = -1, _importRevision = -1;
-    private bool _initialized, _busy, _hostClosing, _ready, _playing, _playbackEnded;
+    private bool _initialized, _busy, _hostClosing, _ready, _playing, _playbackEnded, _syncingHostTheme;
     private string _selectedVoice = "zh-CN-XiaoxiaoNeural", _lastFile = "", _subtitlePath = "", _loadedFile = "";
     private IReadOnlyList<SubtitleItem> _subtitles = [];
 
@@ -35,8 +35,14 @@ public sealed partial class AudioWindow : FluentWindow
         InitializeComponent();
         Topmost = PluginToolWindowPreferencesService.Load().Topmost;
         PinInput.IsChecked = Topmost;
+        bool initialLight = InitializeThemeFromHost();
         _ready = true;
-        ApplyTheme(false);
+        ApplyTheme(initialLight);
+        if (Application.Current is App)
+        {
+            Wpf.Ui.Appearance.ApplicationThemeManager.Changed -= OnHostThemeChanged;
+            Wpf.Ui.Appearance.ApplicationThemeManager.Changed += OnHostThemeChanged;
+        }
         _player.MediaFailed += (_, e) => { _playing = false; SetStatus("播放失败：" + e.ErrorException.Message, true); };
         _player.MediaEnded += (_, _) =>
         {
@@ -278,10 +284,82 @@ public sealed partial class AudioWindow : FluentWindow
         try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true }); } catch (Exception e) { SetStatus(e.Message, true); }
     }
     private void Pin_Changed(object sender, RoutedEventArgs e) { if (_ready) Topmost = PinInput.IsChecked == true; }
+    private bool InitializeThemeFromHost()
+    {
+        if (Application.Current is App app)
+        {
+            string mode = app.CurrentThemeMode;
+            if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase))
+            {
+                LightTheme.IsChecked = true;
+                return true;
+            }
+            if (string.Equals(mode, "Dark", StringComparison.OrdinalIgnoreCase))
+            {
+                DarkTheme.IsChecked = true;
+                return false;
+            }
+            SystemTheme.IsChecked = true;
+            return IsSystemLight();
+        }
+        DarkTheme.IsChecked = true;
+        return false;
+    }
+
+    private static bool IsSystemLight()
+    {
+        try
+        {
+            return Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme() == Wpf.Ui.Appearance.ApplicationTheme.Light;
+        }
+        catch (Exception)
+        {
+            return SystemParameters.WindowGlassColor.R + SystemParameters.WindowGlassColor.G + SystemParameters.WindowGlassColor.B > 550;
+        }
+    }
+
+    private void OnHostThemeChanged(Wpf.Ui.Appearance.ApplicationTheme currentApplicationTheme, Color availableAccent)
+    {
+        if (_hostClosing || !_ready) return;
+        if (Dispatcher.CheckAccess()) SyncThemeFromHost();
+        else Dispatcher.BeginInvoke(new Action(SyncThemeFromHost));
+    }
+
+    private void SyncThemeFromHost()
+    {
+        if (_hostClosing || Application.Current is not App app) return;
+        _syncingHostTheme = true;
+        try
+        {
+            string mode = app.CurrentThemeMode;
+            bool light;
+            if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase))
+            {
+                LightTheme.IsChecked = true;
+                light = true;
+            }
+            else if (string.Equals(mode, "Dark", StringComparison.OrdinalIgnoreCase))
+            {
+                DarkTheme.IsChecked = true;
+                light = false;
+            }
+            else
+            {
+                SystemTheme.IsChecked = true;
+                light = IsSystemLight();
+            }
+            ApplyTheme(light);
+        }
+        finally
+        {
+            _syncingHostTheme = false;
+        }
+    }
+
     private void Theme_Changed(object sender, RoutedEventArgs e)
     {
-        if (!_ready) return;
-        bool light = LightTheme.IsChecked == true || (SystemTheme.IsChecked == true && SystemParameters.WindowGlassColor.R + SystemParameters.WindowGlassColor.G + SystemParameters.WindowGlassColor.B > 550);
+        if (!_ready || _syncingHostTheme) return;
+        bool light = LightTheme.IsChecked == true || (SystemTheme.IsChecked == true && IsSystemLight());
         ApplyTheme(light);
     }
     private void ApplyTheme(bool light)
@@ -301,6 +379,7 @@ public sealed partial class AudioWindow : FluentWindow
     }
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        Wpf.Ui.Appearance.ApplicationThemeManager.Changed -= OnHostThemeChanged;
         _playbackTimer.Stop(); _player.Close(); PluginToolWindowPreferencesService.Save(new PluginToolWindowPreferences(Topmost));
         if (!_hostClosing) _ = RunAsync("stop");
     }

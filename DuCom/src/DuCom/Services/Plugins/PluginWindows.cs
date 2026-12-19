@@ -93,10 +93,10 @@ public partial class PluginToolWindow : FluentWindow
         Border footer = new()
         {
             Padding = compactBes ? new Thickness(16, 8, 16, 8) : new Thickness(16, 10, 16, 10),
-            Background = FindResource("Brush.PanelRaised") as System.Windows.Media.Brush,
-            BorderBrush = FindResource("Brush.PanelBorder") as System.Windows.Media.Brush,
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
+        footer.SetResourceReference(Border.BackgroundProperty, "Brush.PanelRaised");
+        footer.SetResourceReference(Border.BorderBrushProperty, "Brush.PanelBorder");
         System.Windows.Controls.Button close = new()
         {
             Content = FindResource("LogPackage.Cancel") as string ?? "关闭",
@@ -385,10 +385,10 @@ public partial class PluginFaultNoticeWindow : FluentWindow
         Border footer = new()
         {
             Padding = new Thickness(12, 8, 12, 10),
-            Background = FindResource("Brush.PanelRaised") as System.Windows.Media.Brush,
-            BorderBrush = FindResource("Brush.PanelBorder") as System.Windows.Media.Brush,
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
+        footer.SetResourceReference(Border.BackgroundProperty, "Brush.PanelRaised");
+        footer.SetResourceReference(Border.BorderBrushProperty, "Brush.PanelBorder");
         DockPanel.SetDock(footer, Dock.Bottom);
         System.Windows.Controls.Button dismiss = new()
         {

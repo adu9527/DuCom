@@ -302,8 +302,7 @@ public partial class ProductionWindow : Window
     {
         if (sender is not Grid { DataContext: ProductionResultRow row, Tag: string side }) return;
         string result = side == "left" ? row.Left : row.Right;
-        Window detail = new() { Title = row.Name + " · " + (side == "left" ? "左耳" : "右耳"), Owner = this, Width = 620, Height = 320, MinWidth = 400, MinHeight = 220, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.FromRgb(9, 9, 11)), Foreground = Brushes.WhiteSmoke };
+        Window detail = new() { Title = row.Name + " · " + (side == "left" ? "左耳" : "右耳"), Owner = this, Width = 620, Height = 320, MinWidth = 400, MinHeight = 220, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         detail.Resources.MergedDictionaries.Add(new() { Source = new Uri("/DuCom;component/Services/Plugins/ProductionStyles.xaml", UriKind.Relative) });
         detail.Content = new TextBox { Text = result, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         PluginVisualTheme.Apply(detail);
@@ -333,9 +332,6 @@ public sealed class ProductionResultRow(ProductionCommand command) : INotifyProp
     private static string Mark(string s) => s is "" or "—" or "已停止" || s.Contains("执行中", StringComparison.Ordinal) ? "" : Failed(s) ? "✕" : "✓";
     public string LeftMark => Mark(Left);
     public string RightMark => Mark(Right);
-    private static Brush Color(string s) => Failed(s) ? Brushes.Salmon : Brushes.MediumAquamarine;
-    public Brush LeftBrush => Color(Left);
-    public Brush RightBrush => Color(Right);
     public event PropertyChangedEventHandler? PropertyChanged;
-    public void Refresh() { foreach (string name in new[] { nameof(Left), nameof(Right), nameof(LeftShort), nameof(RightShort), nameof(LeftBrush), nameof(RightBrush), nameof(LeftMark), nameof(RightMark) }) PropertyChanged?.Invoke(this, new(name)); }
+    public void Refresh() { foreach (string name in new[] { nameof(Left), nameof(Right), nameof(LeftShort), nameof(RightShort), nameof(LeftMark), nameof(RightMark) }) PropertyChanged?.Invoke(this, new(name)); }
 }

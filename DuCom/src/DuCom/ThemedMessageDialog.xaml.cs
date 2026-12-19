@@ -125,18 +125,18 @@ public partial class ThemedMessageDialog : FluentWindow
         switch (kind)
         {
             case ThemedMessageDialogKind.Error:
-                IconSurface.Background = (System.Windows.Media.Brush)FindResource("Brush.DangerSoft");
-                DialogIcon.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Danger");
+                IconSurface.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Brush.DangerSoft");
+                DialogIcon.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Brush.Danger");
                 DialogIcon.Symbol = SymbolRegular.ErrorCircle24;
                 break;
             case ThemedMessageDialogKind.Warning:
-                IconSurface.Background = (System.Windows.Media.Brush)FindResource("Brush.CautionSoft");
-                DialogIcon.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Caution");
+                IconSurface.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Brush.CautionSoft");
+                DialogIcon.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Brush.Caution");
                 DialogIcon.Symbol = SymbolRegular.Warning24;
                 break;
             default:
-                IconSurface.Background = (System.Windows.Media.Brush)FindResource("Brush.AccentSoft");
-                DialogIcon.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Accent");
+                IconSurface.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Brush.AccentSoft");
+                DialogIcon.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Brush.Accent");
                 DialogIcon.Symbol = SymbolRegular.Info24;
                 break;
         }

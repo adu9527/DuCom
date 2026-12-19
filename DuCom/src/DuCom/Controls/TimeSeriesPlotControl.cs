@@ -15,6 +15,26 @@ public sealed class TimeSeriesPlotControl : FrameworkElement
     private double _zoom = 1;
     private double _pan;
 
+    public TimeSeriesPlotControl()
+    {
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Wpf.Ui.Appearance.ApplicationThemeManager.Changed -= OnThemeChanged;
+        Wpf.Ui.Appearance.ApplicationThemeManager.Changed += OnThemeChanged;
+        InvalidateVisual();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        Wpf.Ui.Appearance.ApplicationThemeManager.Changed -= OnThemeChanged;
+    }
+
+    private void OnThemeChanged(Wpf.Ui.Appearance.ApplicationTheme theme, Color accent) => InvalidateVisual();
+
     public void SetSeries(IReadOnlyList<PlotRenderSeries> series)
     {
         _series = series ?? [];

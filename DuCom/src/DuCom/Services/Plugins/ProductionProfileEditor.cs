@@ -20,7 +20,7 @@ public sealed class ProductionProfileEditor : Window
         Profile = profile;
         Title = "项目配置"; Width = 960; Height = 660; MinWidth = 800; MinHeight = 540;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.FromRgb(9, 9, 11)); Foreground = Brushes.WhiteSmoke; FontSize = 13;
+        FontSize = 13;
         Resources.MergedDictionaries.Add(new() { Source = new Uri("/DuCom;component/Services/Plugins/ProductionStyles.xaml", UriKind.Relative) });
         PluginVisualTheme.Apply(this);
         // Dynamic reference: the token dictionary may load after construction.

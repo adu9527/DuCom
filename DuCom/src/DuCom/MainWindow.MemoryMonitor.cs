@@ -84,10 +84,8 @@ public partial class MainWindow
                 _ => "Brush.Success",
             };
 
-            Brush statusBrush = Application.Current.TryFindResource(statusBrushKey) as Brush
-                ?? Brushes.Gray;
-            SystemMemoryDot.Fill = statusBrush;
-            SystemMemoryText.Foreground = statusBrush;
+            SystemMemoryDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, statusBrushKey);
+            SystemMemoryText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, statusBrushKey);
             SystemMemoryText.Text = $"{usedPercent}%";
             SystemMemoryTooltip.Text = FormatResource(
                 "MemoryMonitor.SystemTooltip",

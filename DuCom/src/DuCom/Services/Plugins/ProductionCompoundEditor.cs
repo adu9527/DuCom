@@ -17,7 +17,7 @@ public sealed class ProductionCompoundEditor : Window
     {
         _group = group; _protocol = protocol;
         Title = "复合命令"; Width = 980; Height = 700; MinWidth = 850; MinHeight = 560;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = new SolidColorBrush(Color.FromRgb(9, 9, 11)); Foreground = Brushes.WhiteSmoke;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Resources.MergedDictionaries.Add(new() { Source = new Uri("/DuCom;component/Services/Plugins/ProductionStyles.xaml", UriKind.Relative) });
         PluginVisualTheme.Apply(this);
         // Dynamic reference: the token dictionary may load after construction.

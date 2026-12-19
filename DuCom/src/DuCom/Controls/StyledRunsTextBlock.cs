@@ -17,6 +17,11 @@ public sealed class StyledRunsTextBlock : TextBlock
 {
     private static readonly ConcurrentDictionary<int, SolidColorBrush> BrushCache = new();
 
+    public StyledRunsTextBlock()
+    {
+        SetResourceReference(TextElement.ForegroundProperty, "Brush.LogText");
+    }
+
     public static readonly DependencyProperty RunsProperty = DependencyProperty.Register(
         nameof(Runs),
         typeof(IReadOnlyList<StyleRun>),
@@ -76,12 +81,8 @@ public sealed class StyledRunsTextBlock : TextBlock
             return;
         }
 
-        // Resolve theme-aware defaults up-front so any run lacking explicit
-        // colours still renders as readable text on the log surface (this
-        // matches the guarantees BoundedLogEditor provides for the main log view).
-        Brush defaultForeground = (Brush?)TryFindResource("Brush.LogText") ?? Foreground ?? Brushes.Gainsboro;
-        Brush defaultBackground = (Brush?)TryFindResource("Brush.LogSurface") ?? Brushes.Transparent;
-
+        // Runs without explicit colours use dynamic host tokens so theme switches
+        // update an open preview immediately instead of keeping the previous palette.
         foreach (StyleRun run in Runs)
         {
             string text = DisplayTextTransform.Apply(run.Text, ShowControlCharacters, ShowSpaces, ShowTabs);
@@ -97,11 +98,7 @@ public sealed class StyledRunsTextBlock : TextBlock
             }
             else if (run.Inverse)
             {
-                inline.Foreground = defaultBackground;
-            }
-            else
-            {
-                inline.Foreground = defaultForeground;
+                inline.SetResourceReference(TextElement.ForegroundProperty, "Brush.LogSurface");
             }
 
             if (run.HasBackground)
@@ -110,7 +107,7 @@ public sealed class StyledRunsTextBlock : TextBlock
             }
             else if (run.Inverse)
             {
-                inline.Background = defaultForeground;
+                inline.SetResourceReference(TextElement.BackgroundProperty, "Brush.LogText");
             }
 
             if (run.Bold)

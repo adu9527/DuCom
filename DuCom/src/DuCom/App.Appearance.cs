@@ -60,23 +60,51 @@ public partial class App
     {
         string tokenSuffix = applicationTheme == ApplicationTheme.Light ? "Light" : "Dark";
         System.Collections.ObjectModel.Collection<ResourceDictionary> dictionaries = Resources.MergedDictionaries;
+        bool colorsFound = false;
+        bool coverFound = false;
         for (int index = 0; index < dictionaries.Count; index++)
         {
             string? original = dictionaries[index].Source?.OriginalString;
-            if (original is not null && original.Contains("DesignTokens.Colors", StringComparison.OrdinalIgnoreCase))
+            if (original is null)
             {
+                continue;
+            }
+
+            string? replacement = null;
+            if (original.Contains("DesignTokens.Colors", StringComparison.OrdinalIgnoreCase))
+            {
+                colorsFound = true;
                 if (!original.Contains($".{tokenSuffix}.", StringComparison.Ordinal))
                 {
-                    dictionaries[index] = new ResourceDictionary
-                    {
-                        Source = new Uri($"Resources/DesignTokens.Colors.{tokenSuffix}.xaml", UriKind.Relative),
-                    };
+                    replacement = $"Resources/DesignTokens.Colors.{tokenSuffix}.xaml";
                 }
+            }
+            else if (original.Contains("CoverPalette", StringComparison.OrdinalIgnoreCase))
+            {
+                coverFound = true;
+                if (!original.Contains($".{tokenSuffix}.", StringComparison.Ordinal))
+                {
+                    replacement = $"Resources/CoverPalette.{tokenSuffix}.xaml";
+                }
+            }
 
-                return;
+            if (replacement is not null)
+            {
+                dictionaries[index] = new ResourceDictionary
+                {
+                    Source = new Uri(replacement, UriKind.Relative),
+                };
             }
         }
 
-        DiagnosticLog?.Warning($"DuCom color token dictionary was not found when applying the {tokenSuffix} palette.");
+        if (!colorsFound)
+        {
+            DiagnosticLog?.Warning($"DuCom color token dictionary was not found when applying the {tokenSuffix} palette.");
+        }
+
+        if (!coverFound)
+        {
+            DiagnosticLog?.Warning($"DuCom cover palette dictionary was not found when applying the {tokenSuffix} palette.");
+        }
     }
 }

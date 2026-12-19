@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Welcome cover illustration · dark palette (matches the original cover artwork). -->
+    <SolidColorBrush x:Key="Brush.CoverBase" Color="#FF101217" />
+    <Color x:Key="Color.CoverGradientStart">#FF18202B</Color>
+    <Color x:Key="Color.CoverGradientMid">#FF101217</Color>
+    <Color x:Key="Color.CoverGradientEnd">#FF0B1018</Color>
+    <SolidColorBrush x:Key="Brush.CoverGrid" Color="#FF223C52" />
+    <Color x:Key="Color.CoverGlowWarm">#FF1976D2</Color>
+    <Color x:Key="Color.CoverGlowCool">#FF26C6DA</Color>
+    <SolidColorBrush x:Key="Brush.CoverFrameStrong" Color="#FF3B82B5" />
+    <SolidColorBrush x:Key="Brush.CoverFrameSoft" Color="#FF304A61" />
+    <SolidColorBrush x:Key="Brush.CoverNodeBright" Color="#FF62C8FF" />
+    <SolidColorBrush x:Key="Brush.CoverNodeSoft" Color="#FF42759A" />
+    <SolidColorBrush x:Key="Brush.CoverCardBorder" Color="#FF24516F" />
+    <SolidColorBrush x:Key="Brush.CoverAccent" Color="#FF42A5F5" />
+    <SolidColorBrush x:Key="Brush.CoverLogoShadow" Color="#FF087AC1" />
+    <SolidColorBrush x:Key="Brush.CoverLogoInk" Color="#FFF4F8FC" />
+    <SolidColorBrush x:Key="Brush.CoverCardFill" Color="#FF101C28" />
+    <SolidColorBrush x:Key="Brush.CoverCardFrame" Color="#FF31536A" />
+    <SolidColorBrush x:Key="Brush.CoverSubtitleShadow" Color="#FF174E70" />
+    <SolidColorBrush x:Key="Brush.CoverSubtitle" Color="#FFB9D7E8" />
+    <SolidColorBrush x:Key="Brush.CoverMeterDim" Color="#FF22506E" />
+    <SolidColorBrush x:Key="Brush.CoverMeterMid" Color="#FF2D739D" />
+    <SolidColorBrush x:Key="Brush.CoverMeterPeak" Color="#FF90CAF9" />
+    <SolidColorBrush x:Key="Brush.CoverSignalSoft" Color="#FF234E6B" />
+    <SolidColorBrush x:Key="Brush.CoverPacketBright" Color="#FFE3F5FF" />
+    <SolidColorBrush x:Key="Brush.CoverCaption" Color="#FF486176" />
+</ResourceDictionary>

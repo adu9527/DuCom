@@ -249,8 +249,8 @@ public static partial class PluginUiRenderer
                         UiTextStyle.Heading => (Style)PluginStyles["PluginUi.Heading"],
                         UiTextStyle.Caption => (Style)PluginStyles["PluginUi.Caption"],
                         UiTextStyle.Accent => (Style)PluginStyles["PluginUi.Accent"],
-                        UiTextStyle.Running => RunningTextStyle(),
-                        UiTextStyle.Success => SuccessTextStyle(),
+                        UiTextStyle.Running => (Style)PluginStyles["PluginUi.Running"],
+                        UiTextStyle.Success => (Style)PluginStyles["PluginUi.Success"],
                         UiTextStyle.Warning => (Style)Application.Current.TryFindResource("PluginUi.Warning") ?? new Style(typeof(TextBlock)),
                         _ => (Style)Application.Current.TryFindResource("PluginUi.Normal") ?? new Style(typeof(TextBlock)),
                     },
@@ -496,21 +496,6 @@ public static partial class PluginUiRenderer
         }
 
         return new StackPanel { Margin = compact ? new Thickness(0) : new Thickness(0, 3, 0, 3) };
-    }
-
-    private static Style SuccessTextStyle()
-    {
-        if (Application.Current.TryFindResource("PluginUi.Success") is Style style) return style;
-        Style fallback = new(typeof(TextBlock));
-        fallback.Setters.Add(new Setter(TextBlock.ForegroundProperty, Application.Current.TryFindResource("Brush.Success")));
-        return fallback;
-    }
-
-    private static Style RunningTextStyle()
-    {
-        Style style = new(typeof(TextBlock));
-        style.Setters.Add(new Setter(TextBlock.ForegroundProperty, Application.Current.TryFindResource("Brush.Warning")));
-        return style;
     }
 
     public static IReadOnlyDictionary<string, string> CollectFormValues(DependencyObject root)

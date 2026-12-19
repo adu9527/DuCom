@@ -84,12 +84,12 @@ public static partial class PluginUiRenderer
         {
             MinHeight = 220,
             Margin = new Thickness(0, 18, 0, 0),
-            Background = Application.Current.TryFindResource("Brush.ShellSurface") as System.Windows.Media.Brush,
-            BorderBrush = Application.Current.TryFindResource("Brush.PanelBorder") as System.Windows.Media.Brush,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             ClipToBounds = true,
         };
+        preview.SetResourceReference(Border.BackgroundProperty, "Brush.ShellSurface");
+        preview.SetResourceReference(Border.BorderBrushProperty, "Brush.PanelBorder");
         Grid previewGrid = new();
         previewGrid.Children.Add(new TextBlock { Text = Application.Current.TryFindResource("Plugins.BackgroundImage.Preview") as string ?? "背景图片预览", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Style = Application.Current.TryFindResource("Style.MutedText") as Style });
         if (Application.Current.MainWindow?.DataContext is DuCom.ViewModels.MainViewModel main && main.PluginSystem is { } system)

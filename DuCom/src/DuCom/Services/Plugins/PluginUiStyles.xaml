@@ -4,6 +4,7 @@
  <Style x:Key="PluginUi.Caption" TargetType="TextBlock"><Setter Property="FontSize" Value="{DynamicResource Fs.Xs}"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}"/></Style>
  <Style x:Key="PluginUi.Accent" TargetType="TextBlock"><Setter Property="FontWeight" Value="Normal"/><Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/></Style>
  <Style x:Key="PluginUi.Success" TargetType="TextBlock"><Setter Property="FontWeight" Value="Medium"/><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></Style>
+ <Style x:Key="PluginUi.Running" TargetType="TextBlock"><Setter Property="FontWeight" Value="Medium"/><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></Style>
  <Style x:Key="PluginUi.Warning" TargetType="TextBlock"><Setter Property="FontWeight" Value="Medium"/><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></Style>
  <Style x:Key="PluginUi.Normal" TargetType="TextBlock"><Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="{DynamicResource Fs.Small}"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
  <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="{DynamicResource Fs.Small}"/><Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
