@@ -248,6 +248,7 @@
                         </Grid>
                     </Button>
                     <Button x:Name="AbStartButton" Grid.Column="1" Padding="10,0" Style="{StaticResource Style.ToolbarSubtle}" Command="{Binding RunAbCommand}" CommandParameter="start"
+                            Visibility="{Binding HasAbProject, Converter={StaticResource BooleanToVisibilityConverter}}"
                             ToolTip="{Binding AbPlanLabel}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{DynamicResource Ab.Start}">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="M 1,1 L 10,6 L 1,11 Z" Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -259,7 +260,7 @@
                             <Style TargetType="Button" BasedOn="{StaticResource Style.TopNavButton}">
                                 <Setter Property="IsEnabled" Value="{Binding CanToggleAbFlash}" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasAbProject}" Value="False"><Setter Property="IsEnabled" Value="False" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding HasAbProject}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
                                 </Style.Triggers>
                             </Style>
@@ -298,6 +299,7 @@
                         </ContextMenu></Button.ContextMenu>
                     </Button>
                     <Button x:Name="AbPauseButton" Grid.Column="3" Width="{DynamicResource Size.ToolbarControl}" Height="{DynamicResource Size.ToolbarControl}" MinWidth="28" Padding="0" Margin="4,0"
+                            Visibility="{Binding HasAbProject, Converter={StaticResource BooleanToVisibilityConverter}}"
                             Style="{StaticResource Style.TopNavButton}" Command="{Binding AbPauseCommand}" IsEnabled="{Binding AbCanPause}"
                             ToolTipService.ShowOnDisabled="True" ToolTip="{Binding AbPauseHint}" AutomationProperties.Name="{Binding AbPauseHint}">
                         <Button.Template>
@@ -368,7 +370,8 @@
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
-                    <TextBlock Grid.Column="4" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Fs.Small}" FontWeight="Medium" Text="{Binding AbProgress}" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock Grid.Column="4" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Fs.Small}" FontWeight="Medium" Text="{Binding AbProgress}" AutomationProperties.LiveSetting="Polite"
+                               Visibility="{Binding HasAbProject, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
