@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="DuComPackId" Value="$(DuComPackId)" />
+    <AssemblyMetadata Include="DuComInstallBytes" Value="$(DuComInstallBytes)" Condition="'$(DuComInstallBytes)' != ''" />
     <EmbeddedResource Include="InstallerAgreement.txt" LogicalName="DuCom.SetupWizard.InstallerAgreement.txt" />
     <EmbeddedResource Include="$(InstallerEnginePath)" LogicalName="DuCom.SetupWizard.VelopackSetup.exe" Condition="'$(InstallerEnginePath)' != ''" />
   </ItemGroup>

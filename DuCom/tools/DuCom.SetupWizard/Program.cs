@@ -11,6 +11,13 @@ internal static class Program
     private const string EngineResource = "DuCom.SetupWizard.VelopackSetup.exe";
     private const string WizardFileName = "DuCom.Uninstall.exe";
     internal static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+    private static readonly long InstallPayloadBytes = ReadInstallPayloadBytes();
+    private static long ReadInstallPayloadBytes()
+    {
+        string? raw = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "DuComInstallBytes")?.Value;
+        return long.TryParse(raw, out long value) && value > 0 ? value : 0;
+    }
     private static string PackId => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "DuComPackId").Value!;
     private static string RegistryPath => @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + PackId;
@@ -83,6 +90,7 @@ internal static class Program
             if (args is not ["--uninstall-copy", var expectedRoot]
                 || !string.Equals(installRoot, expectedRoot, StringComparison.OrdinalIgnoreCase)
                 || !IsInstalledWizard(installRoot)) return 1;
+            ScheduleWorkDirectoryCleanup();
         }
         using SetupForm form = new(uninstall, installRoot);
         if (preview == "delete-test")
@@ -180,6 +188,58 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// The uninstall wizard runs from a temporary copy so Velopack can remove the installed
+    /// directory. Windows cannot delete the running executable, so schedule a small detached
+    /// cleanup command to remove this work directory after the process exits.
+    /// </summary>
+    private static void ScheduleWorkDirectoryCleanup()
+    {
+        try
+        {
+            string? work = Path.GetDirectoryName(Application.ExecutablePath);
+            if (string.IsNullOrEmpty(work)) return;
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(Path.GetTempPath(), "DuCom-Setup")));
+            string fullWork = Path.TrimEndingDirectorySeparator(Path.GetFullPath(work));
+            string? parent = Path.GetDirectoryName(fullWork);
+            if (parent is null
+                || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent)), root, StringComparison.OrdinalIgnoreCase)
+                || !fullWork.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
+            string script = Path.Combine(Path.GetTempPath(), "DuCom-Setup-cleanup-" + Guid.NewGuid().ToString("N") + ".cmd");
+            File.WriteAllText(script, """
+                @echo off
+                setlocal
+                set "WORK=%DUCOM_SETUP_WORK%"
+                set "ROOT=%DUCOM_SETUP_ROOT%"
+                set "WAITPID=%DUCOM_SETUP_PID%"
+                set /a WAITS=0
+                :wait_loop
+                if %WAITS% GEQ 60 goto cleanup
+                tasklist /FI "PID eq %WAITPID%" 2>nul | find " %WAITPID% " >nul
+                if errorlevel 1 goto cleanup
+                set /a WAITS+=1
+                timeout /t 1 /nobreak >nul
+                goto wait_loop
+                :cleanup
+                if exist "%WORK%" rd /s /q "%WORK%" >nul 2>&1
+                if exist "%ROOT%" rd "%ROOT%" >nul 2>&1
+                endlocal
+                (goto) 2>nul & del "%~f0"
+                """, System.Text.Encoding.ASCII);
+            ProcessStartInfo start = new("cmd.exe", $"/c \"{script}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetTempPath(),
+            };
+            start.EnvironmentVariables["DUCOM_SETUP_WORK"] = fullWork;
+            start.EnvironmentVariables["DUCOM_SETUP_ROOT"] = root;
+            start.EnvironmentVariables["DUCOM_SETUP_PID"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Process.Start(start);
+        }
+        catch (Exception) { }
+    }
+
     internal static bool RegisterUninstallWizard(string installDirectory)
     {
         if (!IsInstalledWizard(installDirectory)) return false;
@@ -208,9 +268,11 @@ internal static class Program
     }
 
     /// <summary>
-    /// Removes only folders this product owns: DuCom data under Local/Roaming AppData and the
-    /// installer's own temp folder. Every candidate is resolved, checked against those roots and
-    /// rejected if it is a drive root, a reparse point, or a folder with any other name.
+    /// Removes only folders this product owns: DuCom data under Local/Roaming AppData. The
+    /// installer's temp work directory contains the running uninstall executable, so it cleans
+    /// itself asynchronously after exit instead of being reported as a locked user-data folder.
+    /// Every candidate is resolved, checked against those roots and rejected if it is a drive
+    /// root, a reparse point, or a folder with any other name.
     /// </summary>
     internal static (List<string> Removed, List<string> Failed, long Bytes) RemoveUserData()
     {
@@ -218,13 +280,11 @@ internal static class Program
         [
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())),
         ];
         string[] candidates =
         [
             Path.Combine(roots[0], "DuCom"),
             Path.Combine(roots[1], "DuCom"),
-            Path.Combine(roots[2], "DuCom-Setup"),
         ];
         List<string> removed = [], failed = [];
         long bytes = 0;
@@ -289,19 +349,40 @@ internal static class Program
         return !Directory.Exists(path);
     }
 
-    internal static async Task<int> InstallAsync(string installDirectory, CancellationToken cancellationToken)
+    internal static async Task<int> InstallAsync(string installDirectory, CancellationToken cancellationToken, Action<int>? progress = null)
     {
         string workDirectory = Path.Combine(Path.GetTempPath(), "DuCom-Setup", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDirectory);
         string enginePath = Path.Combine(workDirectory, "DuCom-Velopack-Setup.exe");
+        int reportedPercent = -1;
+        void Report(int percent)
+        {
+            percent = Math.Clamp(percent, 0, 100);
+            if (percent <= reportedPercent) return;
+            reportedPercent = percent;
+            progress?.Invoke(percent);
+        }
         try
         {
+            Report(0);
             await using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream(EngineResource)
                 ?? throw new InvalidOperationException("安装包缺少内部安装引擎。"))
-            await using (FileStream destination = File.Create(enginePath))
-                await source.CopyToAsync(destination, cancellationToken);
+            await using (FileStream destination = new(enginePath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            {
+                long totalBytes = source.CanSeek ? source.Length : 0;
+                byte[] buffer = new byte[2 * 1024 * 1024];
+                long copiedBytes = 0;
+                int read;
+                while ((read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
+                {
+                    await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    copiedBytes += read;
+                    if (totalBytes > 0) Report((int)(8L * copiedBytes / totalBytes));
+                }
+            }
 
             if (!CanInstallTo(installDirectory)) throw new InvalidOperationException("安装目录已变更，请重新选择位置。");
+            Report(8);
             ProcessStartInfo startInfo = new(enginePath)
             {
                 UseShellExecute = false,
@@ -315,7 +396,24 @@ internal static class Program
             startInfo.ArgumentList.Add(Path.Combine(workDirectory, "velopack-install.log"));
 
             using Process process = Process.Start(startInfo) ?? throw new InvalidOperationException("无法启动内部安装引擎。");
+            long expectedBytes = InstallPayloadBytes;
+            long observedBytes = 0;
+            while (!process.HasExited)
+            {
+                if (expectedBytes > 0)
+                {
+                    long bytes = DirectorySize(installDirectory);
+                    if (bytes > observedBytes)
+                    {
+                        observedBytes = bytes;
+                        double fraction = Math.Min(1d, observedBytes / (double)expectedBytes);
+                        Report(8 + (int)Math.Round(fraction * 88d));
+                    }
+                }
+                await Task.Delay(50, cancellationToken);
+            }
             await process.WaitForExitAsync(cancellationToken);
+            if (process.ExitCode == 0) Report(96);
             return process.ExitCode;
         }
         finally
@@ -388,6 +486,7 @@ internal sealed class SetupForm : Form
     private readonly ProgressBar _bar = new();
     private readonly Label _status = new();
     private readonly CheckBox _wipeData = new();
+    private int _installPercent;
     private string? _installNotice;
     private string? _dataNotice;
     private string _failure = "";
@@ -927,13 +1026,16 @@ internal sealed class SetupForm : Form
     {
         TableLayoutPanel area = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Surface };
         area.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _bar.Style = ProgressBarStyle.Marquee;
-        _bar.MarqueeAnimationSpeed = 26;
+        _bar.Style = _uninstall ? ProgressBarStyle.Marquee : ProgressBarStyle.Continuous;
+        _bar.MarqueeAnimationSpeed = _uninstall ? 26 : 0;
+        _bar.Minimum = 0;
+        _bar.Maximum = 100;
+        _bar.Value = _uninstall ? 0 : Math.Clamp(_installPercent, 0, 100);
         _bar.Height = ScaleLogical(8);
         _bar.Dock = DockStyle.Top;
         _bar.Margin = new Padding(0, ScaleLogical(12), 0, ScaleLogical(10));
         _bar.AccessibleName = "进度";
-        _status.Text = _uninstall ? "正在移除程序文件…" : "正在写入程序文件…";
+        _status.Text = _uninstall ? "正在移除程序文件…" : $"正在写入程序文件… {_installPercent}%";
         _status.AutoSize = true;
         _status.ForeColor = Muted;
         _status.Margin = Padding.Empty;
@@ -1023,6 +1125,7 @@ internal sealed class SetupForm : Form
                     return;
                 }
                 if (_testMode) return;
+                _installPercent = 0;
                 ShowPage(Page.Progress);
                 await InstallAsync();
                 return;
@@ -1090,11 +1193,19 @@ internal sealed class SetupForm : Form
         MessageBox.Show(this, message, "安装位置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
+    private void ReportInstallProgress(int percent)
+    {
+        if (_uninstall || _page != Page.Progress) return;
+        _installPercent = Math.Clamp(percent, 0, 100);
+        _bar.Value = _installPercent;
+        _status.Text = $"正在写入程序文件… {_installPercent}%";
+    }
+
     private async Task InstallAsync()
     {
         try
         {
-            int exitCode = await Program.InstallAsync(_path.Text, CancellationToken.None);
+            int exitCode = await Program.InstallAsync(_path.Text, CancellationToken.None, ReportInstallProgress);
             if (exitCode != 0 || !File.Exists(Path.Combine(_path.Text, "current", "DuCom.exe")))
                 throw new InvalidOperationException($"安装引擎未确认完成（退出代码 {exitCode}）。");
             try
@@ -1106,6 +1217,7 @@ internal sealed class SetupForm : Form
             {
                 _installNotice = "卸载入口未更新，Windows 将使用原卸载界面。";
             }
+            ReportInstallProgress(100);
             ShowPage(Page.Complete);
         }
         catch (Exception exception)
@@ -1288,6 +1400,7 @@ internal sealed class SetupForm : Form
     {
         _path.Text = @"C:\Users\你\AppData\Local\Programs\DuCom";
         _failure = "安装引擎返回错误代码 5：目标目录被占用。";
+        if (!_uninstall && name == "progress") _installPercent = 62;
         ShowPage(name switch
         {
             "location" or "destination" => Page.Destination,

@@ -130,6 +130,29 @@ if (-not (Test-Path -LiteralPath $velopackSetup)) {
 $setupEngine = Join-Path $outputDirectory "$packId-win-Setup.engine.exe"
 Move-Item -LiteralPath $velopackSetup -Destination $setupEngine -Force
 
+# Exact final installed byte count (packages nupkg + extracted app files/root stubs),
+# used by the guided installer to render a real-time determinate progress bar.
+$fullPackage = Get-ChildItem -LiteralPath $outputDirectory -Filter "$packId-*-full.nupkg" | Select-Object -First 1
+if ($null -eq $fullPackage) {
+    throw "Velopack full package was not created in $outputDirectory"
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$installBytes = [long]$fullPackage.Length
+$packageArchive = [System.IO.Compression.ZipFile]::OpenRead($fullPackage.FullName)
+try {
+    foreach ($entry in $packageArchive.Entries) {
+        if ($entry.FullName.StartsWith('lib/app/', [System.StringComparison]::Ordinal) -and $entry.Length -gt 0) {
+            $installBytes += [long]$entry.Length
+        }
+    }
+}
+finally {
+    $packageArchive.Dispose()
+}
+if ($installBytes -le $fullPackage.Length) {
+    throw "Velopack package contains no app files for install progress."
+}
+
 Write-Host "Building guided Setup.exe..."
 dotnet publish $setupWizardProject `
     -c $Configuration `
@@ -141,6 +164,7 @@ dotnet publish $setupWizardProject `
     -p:DebugType=none `
     -p:Version=$version `
     "-p:DuComPackId=$packId" `
+    "-p:DuComInstallBytes=$installBytes" `
     "-p:AssemblyName=$packId-win-Setup" `
     "-p:InstallerEnginePath=$setupEngine" `
     -o $outputDirectory
