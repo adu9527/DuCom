@@ -15,10 +15,13 @@ public partial class MainViewModel
     {
         if (_abExiting || RunAbCommand.IsRunning || AbCurrent != null) return;
         _ab = (profile ?? AbProfile.Load()) with { AutoStart = true, Quiet = true };
+        _abSteps = new(true, _ab.FlashEnabled);
+        _abSpeed = AbStation.InitialSpeed(_ab.Downloader);
+        OnPropertyChanged(nameof(AbSpeedName));
         OnPropertyChanged(nameof(AbRecoveryNeeded));
         RestoreAbProject();
         NotifyAbFlashSetting();
-        Program.DiagnosticLog?.Information($"[AB] native=2.0.12 control=observe_normal_flash restored={HasAbProject} flashEnabled={AbFlashEnabled}");
+        Program.DiagnosticLog?.Information($"[AB] native=2.3.1 control=observe_normal_flash restored={HasAbProject} flashEnabled={AbFlashEnabled}");
     }
     private AbStation? _lastBuild;
     private string? _abOutput;
@@ -27,7 +30,7 @@ public partial class MainViewModel
     internal AbChoice[] AbRecent => _ab.Recent;
     public bool HasAbProject => AbCurrent != null;
     public string AbSelectFirmwareLabel => GetResourceString(AbEraseOnce ? "Ab.SelectEraseFirmware" : "Ab.SelectFirmware");
-    public bool ShowAbStrip => HasAbProject || _abBusy != 0;
+    public bool ShowAbStrip => HasAbProject || _abBusy != 0 || _ab.Ide.Length!=0 || _ab.Downloader.Length!=0;
     public bool CanToggleAbFlash => !_abExiting && _abBusy==0;
     // Never persist a destructive option or carry it to a different open session.
     private Guid? _eraseGeneration;
@@ -36,8 +39,8 @@ public partial class MainViewModel
         get => _eraseGeneration.HasValue;
         set
         {
-            if (!value) { ClearAbErase(); return; }
-            if (!CanToggleAbFlash || !AbFlashEnabled || !HasAbProject) return;
+            if (!value) { ClearAbErase(); RefreshAbPlan(); return; }
+            if (!CanArmAbErase) { OnPropertyChanged(nameof(AbEraseOnce)); return; }
             var tab=Workspace.ActiveSession;
             if (tab is not { IsOpen:true } || tab.WorkspaceSession.RuntimeGeneration is not { } generation)
             {
@@ -48,12 +51,14 @@ public partial class MainViewModel
             }
             _eraseGeneration=generation;
             OnPropertyChanged(nameof(AbEraseOnce)); OnPropertyChanged(nameof(AbSelectFirmwareLabel));
+            RefreshAbPlan();
         }
     }
     private void ClearAbErase()
     {
         _eraseGeneration=null;
         OnPropertyChanged(nameof(AbEraseOnce)); OnPropertyChanged(nameof(AbSelectFirmwareLabel));
+        OnPropertyChanged(nameof(AbPlanLabel));
     }
     public bool AbFlashEnabled
     {
@@ -67,6 +72,7 @@ public partial class MainViewModel
             {
                 next.Save();
                 _ab=next;
+                _abSteps=_abSteps.WithFlash(value);
                 _lastBuild=null; // Re-read the persisted cache with the current profile.
                 Program.DiagnosticLog?.Information($"[AB] flash.enabled={value}");
             }
@@ -82,7 +88,8 @@ public partial class MainViewModel
     {
         ClearAbErase();
         OnPropertyChanged(nameof(AbFlashEnabled));
-        RunAbCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(ShowAbStrip));
+        RefreshAbPlan();
     }
     public bool AbRecoveryNeeded => !string.IsNullOrWhiteSpace(_ab.Downloader) && File.Exists(Path.Combine(Path.GetDirectoryName(_ab.Downloader) ?? "", "Downloader.config.ducom-pending"));
     public string AbProjectPath => AbCurrent?.Path ?? "";
@@ -94,14 +101,21 @@ public partial class MainViewModel
 
     internal void RestoreAbProject()
     {
-        if (_ab.Remember && _ab.Reopen && _ab.Recent.FirstOrDefault() is { } choice && File.Exists(choice.Path)) OpenAbChoice(choice, true);
+        if (_ab.Remember && _ab.Reopen && _ab.Recent.FirstOrDefault() is { } choice) OpenAbChoice(choice, true);
     }
     [RelayCommand]
     private void AbSetup()
     {
-        if (_abExiting || RunAbCommand.IsRunning) return;
+        if (!CanToggleAbFlash || RunAbCommand.IsRunning) return;
+        CheckRecentProjects();
         var dialog = new AbToolsWindow(_ab) { Owner = Application.Current.MainWindow };
         if (dialog.ShowDialog() != true) return;
+        if (dialog.Profile.FlashEnabled!=_ab.FlashEnabled) _abSteps=_abSteps.WithFlash(dialog.Profile.FlashEnabled);
+        if (!string.Equals(_ab.Downloader,dialog.Profile.Downloader,StringComparison.OrdinalIgnoreCase))
+        {
+            _abSpeed=AbStation.InitialSpeed(dialog.Profile.Downloader);
+            OnPropertyChanged(nameof(AbSpeedName));
+        }
         _ab = dialog.Profile;
         NotifyAbFlashSetting();
         OnPropertyChanged(nameof(AbRecoveryNeeded));
@@ -110,9 +124,12 @@ public partial class MainViewModel
     [RelayCommand]
     private void AbOpen()
     {
-        if (_abExiting || RunAbCommand.IsRunning) return;
-        if (!File.Exists(_ab.Ide)) AbSetup();
-        if (!File.Exists(_ab.Ide)) return;
+        if (!CanToggleAbFlash || RunAbCommand.IsRunning) return;
+        if (!File.Exists(_ab.Ide))
+        {
+            AbSetup();
+            return;
+        }
         var picker = new OpenFileDialog { Title = GetResourceString("Ab.Open"), Filter = "Code::Blocks (*.cbp)|*.cbp", CheckFileExists = true };
         if (picker.ShowDialog(Application.Current.MainWindow) != true) return;
         EditAbRemark(_ab.Recent.FirstOrDefault(c => string.Equals(c.Path, picker.FileName, StringComparison.OrdinalIgnoreCase)) ?? new(picker.FileName, ""));
@@ -135,7 +152,8 @@ public partial class MainViewModel
     }
     internal void OpenAbChoice(AbChoice choice, bool restoring = false)
     {
-        if (_abExiting || RunAbCommand.IsRunning) return;
+        if (!CanToggleAbFlash || RunAbCommand.IsRunning) return;
+        if (AbProfile.IsMissingProject(choice.Path)) { RemoveMissingProjects([choice]); return; }
         try
         {
             var targets = AbProfile.Targets(choice.Path);
@@ -156,7 +174,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void AbClose()
     {
-        if (_abExiting || RunAbCommand.IsRunning) return;
+        if (!CanToggleAbFlash || RunAbCommand.IsRunning) return;
         AbCurrent = null; AbTargets = []; AbChanged();
         _ab = _ab with { Reopen = false };
         try { _ab.Save(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Program.DiagnosticLog?.Warning("[AB] settings.save.failed"); }
@@ -167,7 +185,8 @@ public partial class MainViewModel
         _lastBuild = null; _abOutput = null;
         AbStateIcon = "Idle";
         OnPropertyChanged(nameof(AbRecoveryNeeded));
-        AbDetail = AbProgress = GetResourceString(AbRecoveryNeeded ? "Ab.AutoRecover" : "Ab.Ready");
+        AbDetail = "";
+        RefreshAbPlan();
         OnPropertyChanged(nameof(AbPauseHint));
         OnPropertyChanged(nameof(ShowAbStrip)); OnPropertyChanged(nameof(HasAbProject)); OnPropertyChanged(nameof(AbProjectPath)); OnPropertyChanged(nameof(AbLabel));
         OnPropertyChanged(nameof(AbRemark)); OnPropertyChanged(nameof(AbTargetName));
@@ -188,6 +207,76 @@ public partial class MainViewModel
             ThemedMessageDialog.ShowInfo(owner,GetResourceString("Ab.Ready"),title);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { trace.Fault(e); ThemedMessageDialog.ShowInfo(owner,AbTrace.Reason(e),title); }
+    }
+    [RelayCommand]
+    private async Task AbManualDownloaderAsync()
+    {
+        if (!CanToggleAbFlash || !AbFlashEnabled || RunAbCommand.IsRunning) return;
+        var owner=Application.Current.MainWindow;
+        var title=GetResourceString("Ab.ManualOpen");
+        if (!File.Exists(_ab.Downloader)) {AbSetup();return;}
+        var file=PickAbFirmware(picker=>picker.ShowDialog(owner),title,GetResourceString("Ab.FirmwareFilter"));
+        if (file==null || !ThemedMessageDialog.Confirm(owner,GetResourceString("Ab.ManualConfirm")+"\n"+file,title)) return;
+        if (!CanToggleAbFlash || !AbFlashEnabled || Interlocked.Exchange(ref _abBusy,1)!=0) return;
+        OnPropertyChanged(nameof(CanToggleAbFlash));
+        OnPropertyChanged(nameof(CanArmAbErase));
+        RunAbCommand.NotifyCanExecuteChanged();
+        ClearAbErase();
+        var trace=NewAbTrace();
+        var tools=_ab;
+        try
+        {
+            Directory.CreateDirectory(AbProfile.Home);
+            using var exclusive=new FileStream(Path.Combine(AbProfile.Home,"station.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+            trace.Mark("manual.prepare",$"downloaderVersion={AbProfile.ToolVersion(tools.Downloader)}");
+            await Task.Run(()=>AbStation.FromFirmware(tools,file,trace,default).OpenManual(default));
+            trace.Mark("manual.opened","startSent=false");
+            AbStateIcon="Idle";
+            AbProgress=StatusMessage=GetResourceString("Ab.ManualStatus");
+            AbDetail=file;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            trace.Fault(ex);
+            ThemedMessageDialog.ShowInfo(owner,GetResourceString(AbTrace.Reason(ex)=="CLOSE_DOWNLOADER" ? "Ab.ToolRunning" : "Ab.ManualFailed")+"\n"+AbTrace.Reason(ex),title);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _abBusy,0);
+            OnPropertyChanged(nameof(CanToggleAbFlash));
+            OnPropertyChanged(nameof(CanArmAbErase));
+            RunAbCommand.NotifyCanExecuteChanged();
+        }
+    }
+    [RelayCommand]
+    private void AbEditSettings()
+    {
+        if (!CanToggleAbFlash || RunAbCommand.IsRunning || AbCurrent is not { } project) return;
+        var owner=Application.Current.MainWindow;
+        var title=GetResourceString("Ab.ConfigEdit");
+        try
+        {
+            var selection=new AbSettingSelection(project.Path);
+            if (AbProfile.IsMissingProject(project.Path) || selection.MissingConfiguration())
+            {
+                RemoveMissingProjects([project]);
+                return;
+            }
+            var dialog=new AbSettingWindow(selection,null) { Owner=owner };
+            dialog.ShowDialog();
+            if (dialog.Changed)
+            {
+                ClearAbErase();
+                RefreshAbPlan();
+                if (selection.Selected(AbSettingSelection.Files(selection.Bin)) is { } active)
+                    AbDetail=GetResourceString("Ab.ConfigDownload")+": "+Path.GetFileName(active);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Program.DiagnosticLog?.Warning("[AB] settings.open_failed code="+AbTrace.Reason(ex));
+            ThemedMessageDialog.ShowInfo(owner,GetResourceString(ex.Message=="SETTING_MISSING" ? "Ab.NoSetting" : "Ab.ConfigReadError"),title);
+        }
     }
     [RelayCommand]
     private void AbFolder()

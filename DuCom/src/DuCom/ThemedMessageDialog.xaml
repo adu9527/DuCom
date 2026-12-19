@@ -7,6 +7,7 @@
                  SizeToContent="Height"
                  Icon="/Assets/DuCom.ico"
                  MinWidth="420"
+                 MinHeight="0"
                  MaxWidth="620"
                  MaxHeight="720"
                  ExtendsContentIntoTitleBar="True"

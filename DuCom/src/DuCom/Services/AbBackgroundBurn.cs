@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace DuCom.Services;
@@ -59,6 +59,7 @@ internal static class AbBackgroundBurn
     {
         int ProcessId { get; }
         bool Exited { get; }
+        int ExitCode { get; }
         void Launch(nint host);
         void VerifyInputs();
         string ReadRunState();
@@ -73,9 +74,10 @@ internal static class AbBackgroundBurn
         private Process? _child;
         public int ProcessId => _child!.Id;
         public bool Exited => _child!.HasExited;
+        public int ExitCode => _child!.ExitCode;
         public void Launch(nint host) => _child=station.LaunchBackground(host);
         public void VerifyInputs() => station.CheckBeforeSend();
-        public string ReadRunState() => AbStation.ReadRunState(Path.Combine(station.Run,"downloader","DebugDatas"),port,station.EraseBeforeFlash);
+        public string ReadRunState() => AbStation.ReadRunState(station.DownloadLogs,port,station.EraseBeforeFlash);
         public bool PortAvailable() => Available(port);
         public void WaitForExit() => _child!.WaitForExit(1600);
         public bool RequestExit()
@@ -93,6 +95,7 @@ internal static class AbBackgroundBurn
         var events=Channel.CreateBounded<(nint Sender,string Text)>(128);
         var wire=new AbWire(port,eraseBeforeFlash);
         bool eraseShown=false;
+        bool deviceFoundShown=false;
         bool overflow=false;
         int startupFrames=0;
         using var source=new HwndSource(new HwndSourceParameters("DuComBurn_"+trace.Id){WindowStyle=0,Width=0,Height=0});
@@ -127,19 +130,40 @@ internal static class AbBackgroundBurn
         var last=TimeSpan.Zero;
         string outcome="IPC_TIMEOUT";
         bool terminal=false;
+        Task<bool>? readable=null;
+        Task? healthCheck=null;
+        int batch=0;
         try
         {
             while (clock.Elapsed<TimeSpan.FromMinutes(10))
             {
+                // Bound each synchronous drain so a burst cannot starve rendering or input.
+                if (batch>=16)
+                {
+                    batch=0;
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                }
                 token.ThrowIfCancellationRequested();
                 if (overflow) {outcome="IPC_OVERFLOW";break;}
-                if (child.Exited) {outcome="IPC_EXIT";break;}
+                if (child.Exited)
+                {
+                    trace.Mark("ipc.exit",$"code={child.ExitCode} handshake={wire.Window!=0} sent={wire.Sent} phase={wire.Phase}");
+                    outcome=wire.Window==0 ? "IPC_STARTUP_EXIT" : "IPC_EXIT";
+                    break;
+                }
                 if (!same()) {outcome="SESSION_CHANGED";break;}
                 if (clock.Elapsed-last>TimeSpan.FromSeconds(wire.InFlight?60:20)) {outcome=wire.Window==0?"IPC_HANDSHAKE_TIMEOUT":wire.InFlight?"IPC_PROGRESS_TIMEOUT":"IPC_READY_TIMEOUT";break;}
                 if (!events.Reader.TryRead(out var item))
                 {
-                    await Task.Delay(40,token); continue;
+                    // Keep one channel wait and one watchdog. Frames wake the WPF
+                    // continuation immediately; only silent peers need the timer.
+                    batch=0;
+                    readable ??= events.Reader.WaitToReadAsync(token).AsTask();
+                    if (healthCheck==null || healthCheck.IsCompleted) healthCheck=Task.Delay(200,token);
+                    if (await Task.WhenAny(readable,healthCheck)==readable) readable=null;
+                    continue;
                 }
+                batch++;
                 var wasScanning=wire.Scanning;
                 var wasWriting=wire.Writing;
                 var previous=wire.Percent;
@@ -147,6 +171,13 @@ internal static class AbBackgroundBurn
                 if (item.Sender==0 || Owns(item.Sender))
                 {
                     var accepted=wire.Receive(item.Text,Owns);
+                    if (accepted && wasScanning && wire.TargetSeen && !deviceFoundShown &&
+                        item.Text.StartsWith("DownSta|",StringComparison.Ordinal) && wire.Phase is "init" or "ready")
+                    {
+                        deviceFoundShown=true;
+                        show("Ab.DeviceFound");
+                        trace.Mark("ipc.device_found",$"phase={wire.Phase}");
+                    }
                     if (++startupFrames<=24 || wire.Result!=null)
                     {
                         var tag=item.Text.Split('|',2)[0];
@@ -247,6 +278,7 @@ internal static class AbBackgroundBurn
                 bool closeDelivered=false;
                 bool portHandoff=false;
                 bool nonstandardReply=false;
+                bool closeAllAck=false;
                 bool Pending(bool afterClose=false)
                 {
                     if (overflow) blocked=true;
@@ -259,6 +291,14 @@ internal static class AbBackgroundBurn
                             outcome="IPC_VENDOR_ERROR"; terminal=true;
                             trace.Mark("ipc.late_error");
                             continue;
+                        }
+                        // 3.5.9 clears the target status after CloseCom, including on a
+                        // failed transfer. These replies permit cleanup, not a successful
+                        // download or a port handoff without an exclusive-open check.
+                        if (afterClose && closeDelivered && outcome!="DOWNLOADED")
+                        {
+                            if (next.Text=="OK|Com_CloseAll") { closeAllAck=true; idle++; continue; }
+                            if (closeAllAck && (next.Text=="DownSta|"+port+"|0||" || next.Text=="DevChange|0")) { idle++; continue; }
                         }
                         if (IsIdleNotice(next.Text,port) || ((afterClose || terminal) && IsCloseAck(next.Text,port,terminal)) ||
                             (outcome=="DOWNLOADED" && IsCompletionNotice(next.Text,port))) {idle++;continue;}
@@ -451,6 +491,7 @@ internal static class AbBackgroundBurn
                 child.RecordRelease(free);
                 trace.Mark("ipc.release",$"available={free} exited={child.Exited} result={outcome}");
                 source.RemoveHook(Hook);
+                events.Writer.TryComplete();
             }
         }
         return outcome=="DOWNLOADED" && !free ? "IPC_RELEASE_UNCONFIRMED" : outcome;

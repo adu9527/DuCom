@@ -66,6 +66,9 @@ public partial class MainViewModel
         App app = (App)Application.Current;
         IsChineseLanguage = app.CurrentLanguage == "zh-CN";
         IsEnglishLanguage = app.CurrentLanguage == "en-US";
+        OnPropertyChanged(nameof(AbPlanLabel));
+        OnPropertyChanged(nameof(AbSelectFirmwareLabel));
+        if (ShowAbStrip && AbStateIcon=="Idle" && CanToggleAbFlash) RefreshAbPlan();
         IsSystemTheme = app.CurrentThemeMode == "System";
         IsLightTheme = app.CurrentThemeMode == "Light";
         IsDarkTheme = app.CurrentThemeMode == "Dark";

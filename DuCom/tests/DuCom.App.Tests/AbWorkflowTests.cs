@@ -29,6 +29,30 @@ public sealed class AbWorkflowTests
         }
         finally {root.Delete(true);}
     }
+    [Fact]
+    public void BuildAndDownloaderUseLocalPerTaskPathsAndStandaloneKeepsItsFirmware()
+    {
+        var root=Directory.CreateTempSubdirectory("ducom-ab-sdk-");
+        try
+        {
+            var chip=root.CreateSubdirectory(@"app_product\projects\bt8970").FullName;
+            string ide=Path.Combine(root.FullName,"codeblocks.exe"), cbp=Path.Combine(chip,"app.cbp");
+            File.WriteAllText(ide,"synthetic");
+            File.WriteAllText(cbp,"<CodeBlocks_project_file><Project><Option compiler='riscv32-v3'/><Build><Target title='Debug'><Option output='Output/bin/app.rv32'/></Target></Build></Project></CodeBlocks_project_file>");
+            var profile=new AbProfile(ide,"",true,true,true,[]);
+            var trace=new AbTrace();
+            var project=new AbStation(profile,new(cbp,"Debug"),trace.Id);
+            Assert.Equal(Path.Combine(AbProfile.Home,"DuComRuns",trace.Id,@"app\projects\bt8970\Output\bin\app.dcf"),project.Firmware);
+            Assert.Equal(Path.Combine(AbProfile.Home,"DuComRuns",trace.Id,@"downloader\DebugDatas"),project.DownloadLogs);
+            var file=Path.Combine(chip,"selected.dcf");
+            File.WriteAllText(file,"firmware");
+            var standalone=AbStation.FromFirmware(profile,file,new(),default);
+            Assert.Equal(Path.Combine(standalone.Run,@"downloader\DebugDatas"),standalone.DownloadLogs);
+            Assert.NotEqual(project.DownloadLogs,standalone.DownloadLogs);
+            Assert.Equal(file,standalone.Firmware);
+        }
+        finally {root.Delete(true);}
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

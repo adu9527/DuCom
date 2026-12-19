@@ -37,6 +37,47 @@ public sealed class AbBackgroundTests
         Assert.Throws<InvalidDataException>(()=>AbStation.BackgroundConfig(original,"COM03","a"));
     }
     [Theory]
+    [InlineData("Vendor","CustomSpeed")]
+    [InlineData("Low","LowSpeed")]
+    [InlineData("Standard","MidSpeed")]
+    [InlineData("High","HighSpeed")]
+    public void SpeedChangesOnlyTheIsolatedDownloaderSettings(string option,string expected)
+    {
+        var original=XDocument.Parse("<configuration><appSettings><add key='DownFile' value='old'/><add key='SpeedMode' value='CustomSpeed'/></appSettings></configuration>");
+        var before=original.ToString();
+        var config=AbStation.BackgroundConfig(original,"COM7","app.dcf",speed:Enum.Parse<AbDownloadSpeed>(option));
+        var speed=config.Descendants("add").Single(e=>(string?)e.Attribute("key")=="SpeedMode");
+        Assert.Equal(expected,(string?)speed.Attribute("value"));
+        Assert.Equal(before,original.ToString());
+        var baseline=AbStation.BackgroundConfig(original,"COM7","app.dcf");
+        Assert.Equal(option=="Vendor",AbStation.EquivalentSettings(baseline,config));
+        speed.SetAttributeValue("value","CustomSpeed");
+        Assert.True(AbStation.EquivalentSettings(baseline,config));
+    }
+    [Fact]
+    public void LegacySpeedKeyIsOnlyCreatedByExplicitSelection()
+    {
+        var original=XDocument.Parse("<configuration><appSettings><add key='DownFile' value='old'/></appSettings></configuration>");
+        var defaults=AbStation.BackgroundConfig(original,"COM7","app.dcf");
+        Assert.DoesNotContain(defaults.Descendants("add"),e=>(string?)e.Attribute("key")=="SpeedMode");
+        var standard=AbStation.BackgroundConfig(original,"COM7","app.dcf",speed:AbDownloadSpeed.Standard);
+        Assert.Contains(standard.Descendants("add"),e=>(string?)e.Attribute("key")=="SpeedMode" && (string?)e.Attribute("value")=="MidSpeed");
+        Assert.Throws<InvalidDataException>(()=>AbStation.BackgroundConfig(original,"COM7","app.dcf",speed:(AbDownloadSpeed)999));
+    }
+    [Fact]
+    public void PostStartReadyIsDisplayOnly()
+    {
+        var wire=Ready();
+        Assert.True(wire.Commit(new()));
+        Assert.True(wire.Receive("DownSta|COM3|0|扫描中",_=>true));
+        Assert.False(wire.Receive("DownSta|COM30|0|就绪",_=>true));
+        Assert.True(wire.Receive("DownSta|COM3|0|就绪",_=>true));
+        Assert.Equal("ready",wire.Phase);
+        Assert.False(wire.Ready);
+        Assert.False(wire.Commit(new()));
+        Assert.False(wire.Writing);
+    }
+    [Theory]
     [InlineData("Other|custom",true)]
     [InlineData("CloseOK|COM3",true)]
     [InlineData("Other|COM30",false)]

@@ -6,18 +6,23 @@ using System.Xml.Linq;
 
 namespace DuCom.Services;
 
+internal enum AbDownloadSpeed { Vendor, Low, Standard, High }
+
 internal sealed partial class AbStation
 {
     internal bool Released { get; private set; }
     internal bool EraseBeforeFlash { get; private set; }
-    internal static XDocument BackgroundConfig(XDocument original, string port, string firmware, string? setting = null, bool eraseBeforeFlash = false)
+    internal static XDocument BackgroundConfig(XDocument original, string port, string firmware, string? setting = null, bool eraseBeforeFlash = false, bool manual = false, AbDownloadSpeed speed = AbDownloadSpeed.Vendor)
     {
-        if (!TryCanonicalPort(port,out var name) || name!=port || string.IsNullOrWhiteSpace(firmware) || firmware.Contains('|')) throw new InvalidDataException("INVALID_PORT");
+        if ((!manual && (!TryCanonicalPort(port,out var name) || name!=port)) || (manual && (port.Length!=0 || eraseBeforeFlash)) || string.IsNullOrWhiteSpace(firmware) || firmware.Contains('|')) throw new InvalidDataException("INVALID_PORT");
         var doc = new XDocument(original);
-        var root = doc.Root?.Elements("appSettings").SingleOrDefault() ?? throw new InvalidDataException("CONFIG_MISSING");
-        if (root.HasAttributes || root.Elements().Any(e=>e.Name!="add" || e.Attribute("key")==null || e.Attribute("value")==null)) throw new InvalidDataException("CONFIG_FORMAT");
+        if (doc.Root?.Name!="configuration" || doc.Root.Elements("appSettings").ToArray() is not [var root] || root.HasAttributes ||
+            root.Elements().Any(e=>e.Name!="add" || e.HasElements || e.Value.Length!=0 || e.Attributes().Count()!=2 ||
+                (string?)e.Attribute("key") is not {Length:>0} || e.Attribute("value")==null) ||
+            root.Elements().Attributes("key").Select(a=>a.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=root.Elements().Count())
+            throw new InvalidDataException("CONFIG_FORMAT");
         var entries = root.Elements().ToDictionary(e=>(string)e.Attribute("key")!,StringComparer.OrdinalIgnoreCase);
-        if (!entries.ContainsKey("DownFile")) throw new InvalidDataException("CONFIG_MISSING");
+        if (!entries.ContainsKey("DownFile") && !entries.ContainsKey("DownFile1")) throw new InvalidDataException("CONFIG_MISSING");
         void Set(string key,string value)
         {
             if (entries.TryGetValue(key,out var item)) item.SetAttributeValue("value",value);
@@ -35,24 +40,26 @@ internal sealed partial class AbStation
         Set("DownFile",firmware); Set("DownFile1",firmware);
         if (setting != null && (string.IsNullOrWhiteSpace(setting) || setting.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) throw new InvalidDataException("SETTING_NAME");
         Set("ConfigEnable",setting == null ? "False" : "True"); Set("ConfigFile",setting ?? "");
-        Set(port,"True"); Set("COMEnable","True"); Set("DebugMode","False"); Set("usbEnable","False");
+        if (!manual) Set(port,"True");
+        Set("COMEnable",manual ? "False" : "True"); Set("DebugMode","False"); Set("usbEnable","False");
+        if (entries.ContainsKey("StartPreTestMode")) Set("StartPreTestMode","False");
         Set("AutoStart","False"); Set("StartEraseMode",eraseBeforeFlash ? "True" : "False"); Set("StartDownMode","True");
+        // Vendor mode must preserve even an absent or future, unrecognized value.
+        if (speed!=AbDownloadSpeed.Vendor) Set("SpeedMode",speed switch
+        {
+            AbDownloadSpeed.Low => "LowSpeed",
+            AbDownloadSpeed.Standard => "MidSpeed",
+            AbDownloadSpeed.High => "HighSpeed",
+            _ => throw new InvalidDataException("INVALID_SPEED")
+        });
         return doc;
     }
 
-    // The reference switches ConfigFile to a .setting stem next to the selected DCF.
-    // Keep the selection local to this run; neither the vendor nor the source tree is modified.
+    // A standalone DCF has no saved project selection.
     internal static string? FirstSetting(string firmware)
     {
-        var folder=Path.Combine(Path.GetDirectoryName(firmware)!,"Settings");
-        if (!Directory.Exists(folder)) return null;
-        if (File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("LINK_NOT_ALLOWED");
-        var file=Directory.EnumerateFiles(folder,"*.setting",SearchOption.TopDirectoryOnly)
-            .Where(f=>Path.GetExtension(f).Equals(".setting",StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-        if (file==null) return null;
-        AbProfile.Local(file,Path.GetFileName(file));
-        return Path.GetFileNameWithoutExtension(file);
+        var files=AbSettingSelection.Files(Path.GetDirectoryName(firmware)!);
+        return Path.GetFileNameWithoutExtension(AbSettingSelection.Resolve(files,null) ?? files.FirstOrDefault());
     }
     internal static string? SettingsDigest(string firmware, CancellationToken token)
     {
@@ -83,7 +90,9 @@ internal sealed partial class AbStation
         if (SettingsDigest(targetFirmware,token)!=digest) throw new InvalidDataException("INPUTS_CHANGED");
     }
     private string? _settingsDigest;
+    // Project and standalone runs share the same short, per-user workspace.
     private string Isolated => Path.Combine(Run,"downloader");
+    internal string DownloadLogs => Path.Combine(Isolated,"DebugDatas");
     private string IsolatedExe => Path.Combine(Isolated,"Downloader.exe");
     private string IsolatedConfig => Path.Combine(Isolated,"Downloader.config");
     private string? _configDigest;
@@ -109,17 +118,47 @@ internal sealed partial class AbStation
         }
         return Normalize(expected) is { } original && Normalize(actual) is { } current && XNode.DeepEquals(original.Root,current.Root);
     }
-    internal void StageBackground(string port,CancellationToken token,bool eraseBeforeFlash=false)
+    internal static IEnumerable<string> RuntimeFiles(string vendor,CancellationToken token)
+    {
+        foreach (var file in Directory.EnumerateFiles(vendor))
+        {
+            var name=Path.GetFileName(file);
+            if (name.Equals("Downloader.config",StringComparison.OrdinalIgnoreCase)) continue;
+            if (Path.GetExtension(file).ToLowerInvariant() is ".dll" or ".config" or ".manifest" ||
+                name.Equals("Downloader.exe",StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Downloader.xml",StringComparison.OrdinalIgnoreCase)) yield return file;
+        }
+        foreach (var dir in Directory.EnumerateDirectories(vendor))
+        {
+            var name=Path.GetFileName(dir).ToLowerInvariant();
+            bool locale=name.Length is 2 or 5 && name.All(c=>char.IsAsciiLetter(c) || c=='-') &&
+                File.Exists(Path.Combine(dir,"Downloader.resources.dll"));
+            if (!locale && name is not ("dlls" or "drivers" or "scangun" or "en" or "x86" or "x64" or "runtimes")) continue;
+            foreach (var file in SafeFiles(dir,token))
+            {
+                // Some releases have another complete Downloader.exe in ScanGun.
+                if (name=="scangun" && !file.EndsWith(".config",StringComparison.OrdinalIgnoreCase)) continue;
+                yield return file;
+            }
+        }
+    }
+    internal void StageBackground(string port,CancellationToken token,bool eraseBeforeFlash=false,AbDownloadSpeed speed=AbDownloadSpeed.Vendor,string? settingName=null) =>
+        StageDownloader(port,eraseBeforeFlash,manual:false,speed,settingName,token);
+
+    private bool _manual;
+    private void StageDownloader(string port,bool eraseBeforeFlash,bool manual,AbDownloadSpeed speed,string? settingName,CancellationToken token)
     {
         if (!_tools.FlashEnabled) throw new InvalidOperationException("FLASH_DISABLED");
-        if (!TryCanonicalPort(port,out var canonical) || canonical!=port) throw new InvalidDataException("INVALID_PORT");
-        _tools.CheckDownloader();
+        if (!manual && (!TryCanonicalPort(port,out var canonical) || canonical!=port)) throw new InvalidDataException("INVALID_PORT");
+        AbProfile.Local(Downloader,"Downloader.exe");
+        if (!File.Exists(Config) && !manual) throw new InvalidDataException("CONFIG_MISSING");
+        if (File.Exists(Config)) _tools.CheckDownloader();
         if (_digest==null || CountProcesses("Downloader")!=0) throw new InvalidOperationException("CLOSE_DOWNLOADER");
         VerifyFirmware();
         if (_project != null)
         {
             Verify(_project.Path,_projectHash);
-            if (_inputs!=Fingerprint(SourceRoot,new AbBuildGate(),token)) throw new InvalidOperationException("INPUTS_CHANGED");
+            if (_inputs!=BuildFingerprint(new AbBuildGate(),token) || _settingsDigest!=SettingsDigest(SourceFirmware,token)) throw new InvalidOperationException("INPUTS_CHANGED");
         }
         _downloaderDigest=Hash(Downloader);
         if (Directory.Exists(Isolated) || File.Exists(Config+".ducom-pending")) throw new InvalidOperationException("RECOVERY_REQUIRED");
@@ -134,28 +173,59 @@ internal sealed partial class AbStation
             File.Copy(path,dest,false);
             Verify(dest,Hash(path));
         }
-        Copy(Downloader);
-        foreach (var f in Directory.EnumerateFiles(Vendor))
-            if (Path.GetExtension(f).ToLowerInvariant() is ".dll" or ".config" && !f.Equals(Config,StringComparison.OrdinalIgnoreCase)) Copy(f);
-        foreach (var sub in new[]{"dlls","drivers","en"})
-        {
-            var dir=Path.Combine(Vendor,sub);
-            if (!Directory.Exists(dir)) continue;
-            foreach (var f in SafeFiles(dir,token)) Copy(f);
-        }
-        var setting=FirstSetting(Firmware);
+        foreach (var file in RuntimeFiles(Vendor,token)) Copy(file);
+        var setting=_project==null && settingName==null ? FirstSetting(Firmware) :
+            AbSettingSelection.RequireStaged(Firmware,settingName ?? throw new InvalidDataException("SETTING_MISSING"));
         if (_settingsDigest!=SettingsDigest(Firmware,token)) throw new InvalidDataException("INPUTS_CHANGED");
-        var original=XDocument.Load(Config);
-        // A standalone image need not have a project Settings directory. Do not reuse
-        // the last project's setting when the selected image has none.
-        if (_project!=null && setting==null && original.Descendants("add").Any(e=>string.Equals((string?)e.Attribute("key"),"ConfigEnable",StringComparison.OrdinalIgnoreCase) && string.Equals((string?)e.Attribute("value"),"True",StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("SETTING_MISSING");
+        var original=File.Exists(Config) ? LoadVendorSettings(Config) :
+            XDocument.Parse("<configuration><appSettings><add key='DownFile' value=''/></appSettings></configuration>");
         EraseBeforeFlash=eraseBeforeFlash;
-        var doc=BackgroundConfig(original,port,Firmware,setting,eraseBeforeFlash);
+        _manual=manual;
+        var doc=BackgroundConfig(original,port,Firmware,setting,eraseBeforeFlash,manual,speed);
         doc.Save(IsolatedConfig);
         if (!XNode.DeepEquals(doc.Root,XDocument.Load(IsolatedConfig).Root)) throw new InvalidDataException("CONFIG_DRIFT");
         _expectedConfig=doc;
         _configDigest=Hash(IsolatedConfig);
         VerifyDownloaderCopy(IsolatedExe,_downloaderDigest);
+    }
+    internal static AbDownloadSpeed InitialSpeed(string downloader)
+    {
+        if (string.IsNullOrWhiteSpace(downloader)) return AbDownloadSpeed.Vendor;
+        try
+        {
+            var path=Path.Combine(Path.GetDirectoryName(downloader)!,"Downloader.config");
+            AbProfile.Local(path,"Downloader.config");
+            var entry=LoadVendorSettings(path).Root?.Element("appSettings")?.Elements("add")
+                .SingleOrDefault(e=>string.Equals((string?)e.Attribute("key"),"SpeedMode",StringComparison.OrdinalIgnoreCase));
+            return ((string?)entry?.Attribute("value")) switch
+            {
+                "LowSpeed"=>AbDownloadSpeed.Low,
+                "MidSpeed"=>AbDownloadSpeed.Standard,
+                "HighSpeed"=>AbDownloadSpeed.High,
+                _=>AbDownloadSpeed.Vendor
+            };
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            // Missing or unfamiliar settings stay untouched until a speed is selected.
+            return AbDownloadSpeed.Vendor;
+        }
+    }
+    private static XDocument LoadVendorSettings(string path)
+    {
+        try
+        {
+            using var reader=System.Xml.XmlReader.Create(path,new System.Xml.XmlReaderSettings
+            { DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null,IgnoreWhitespace=true,MaxCharactersInDocument=1024*1024 });
+            return XDocument.Load(reader);
+        }
+        catch (System.Xml.XmlException ex) {throw new InvalidDataException("CONFIG_FORMAT",ex);}
+    }
+    internal void OpenManual(CancellationToken token)
+    {
+        StageDownloader("",false,manual:true,AbDownloadSpeed.Vendor,null,token);
+        token.ThrowIfCancellationRequested();
+        using var child=LaunchDownloader(new ProcessStartInfo(IsolatedExe){WorkingDirectory=Isolated,UseShellExecute=false});
     }
     internal static void VerifyDownloaderCopy(string copy,string? sourceDigest)
     {
@@ -171,11 +241,16 @@ internal sealed partial class AbStation
     }
     internal Process LaunchBackground(nint window)
     {
+        if (_manual) throw new InvalidOperationException("CONFIG_MODE");
+        return LaunchDownloader(BackMode(IsolatedExe,window));
+    }
+    private Process LaunchDownloader(ProcessStartInfo start)
+    {
         if (!_tools.FlashEnabled) throw new InvalidOperationException("FLASH_DISABLED");
         if (_configDigest==null || _digest==null || Launched || CountProcesses("Downloader")!=0) throw new InvalidOperationException("CLOSE_DOWNLOADER");
         VerifyDownloaderCopy(IsolatedExe,_downloaderDigest);
         Verify(IsolatedConfig,_configDigest); VerifyFirmware();
-        var child=Process.Start(BackMode(IsolatedExe,window)) ?? throw new InvalidOperationException("DOWNLOADER_START");
+        var child=Process.Start(start) ?? throw new InvalidOperationException("DOWNLOADER_START");
         Launched=true;
         return child;
     }
@@ -183,14 +258,40 @@ internal sealed partial class AbStation
     {
         VerifyFirmware();
         if (_settingsDigest!=SettingsDigest(Firmware,CancellationToken.None)) throw new InvalidDataException("INPUTS_CHANGED");
+        if (_project!=null && _settingsDigest!=SettingsDigest(SourceFirmware,CancellationToken.None)) throw new InvalidDataException("INPUTS_CHANGED");
         if (Hash(IsolatedConfig)!=_configDigest)
         {
             // The vendor may rewrite XML formatting or key order at startup. Validate
             // the effective settings instead of treating cosmetic changes as a new task.
-            var live=XDocument.Load(IsolatedConfig);
+            var live=LoadVendorSettings(IsolatedConfig);
             if (_expectedConfig==null || !EquivalentSettings(_expectedConfig,live)) throw new InvalidDataException("CONFIG_DRIFT");
         }
         if (CountProcesses("Downloader")!=1) throw new InvalidOperationException("CLOSE_DOWNLOADER");
+    }
+    // Normalize only complete status tokens; do not turn arbitrary text containing
+    // "success" into evidence or ignore an earlier English failure.
+    internal static string NormalizeLog(string text)
+    {
+        var lines=text.Split('\n');
+        for (int i=0;i<lines.Length;i++)
+        {
+            var line=lines[i].TrimEnd('\r');
+            var sep=line.IndexOf(": ",StringComparison.Ordinal);
+            if (sep<0) continue;
+            var status=line[(sep+2)..].Trim().ToLowerInvariant();
+            string? canonical=status switch
+            {
+                "scan..." or "scanning..." => "扫描中...",
+                "start download" or "start downloading" => "开始下载",
+                "finish" or "finished" or "complete" or "completed" or "download complete" or "download finished" => "完成",
+                "start erase" or "start erasing" => "开始擦除",
+                "erase complete" or "erase finished" => "擦除完成",
+                _ when status.Contains("error",StringComparison.Ordinal) || status.Contains("fail",StringComparison.Ordinal) || status.Contains("timeout",StringComparison.Ordinal) || status.Contains("cancel",StringComparison.Ordinal) || status.Contains("stop",StringComparison.Ordinal) => "失败",
+                _ => null
+            };
+            if (canonical!=null) lines[i]=line[..(sep+2)]+canonical;
+        }
+        return string.Join('\n',lines);
     }
     // This is the fresh per-run directory, never the global vendor log directory.
     internal static bool TargetScanLogged(string directory,string port) => ReadRunState(directory,port)=="SCANNING";
@@ -207,7 +308,7 @@ internal sealed partial class AbStation
             var bytes=new byte[checked((int)stream.Length)];
             stream.ReadExactly(bytes);
             if (bytes[^1]!='\n' || stream.Length!=bytes.Length) return "UNKNOWN";
-            var text=AbWire.Encoding936.GetString(bytes);
+            var text=NormalizeLog(AbWire.DecodeText(bytes));
             var lines=text.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
             if (lines.Length==0 || lines.Any(line=>!line.StartsWith("["+port+"] ",StringComparison.Ordinal))) return "UNKNOWN";
             string last=lines[^1];
@@ -256,6 +357,13 @@ internal sealed class AbWire(string port,bool eraseBeforeFlash=false)
 {
     internal bool Erasing {get;private set;}
     internal static readonly Encoding Encoding936 = CodePagesEncodingProvider.Instance.GetEncoding(936,EncoderFallback.ExceptionFallback,DecoderFallback.ExceptionFallback)!;
+    private static readonly UTF8Encoding StrictUtf8=new(false,true);
+    internal static string DecodeText(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(Encoding.UTF8.Preamble)) return StrictUtf8.GetString(bytes[3..]);
+        try {return StrictUtf8.GetString(bytes);}
+        catch (DecoderFallbackException) {return Encoding936.GetString(bytes);}
+    }
     private static readonly string[] Errors = ["失败","错误","fail","error","blockage","取消","cancel","超时","timeout","未完成","未成功","unsuccess"];
     private static readonly string[] Activity = ["初始化","扫描","校验","下载","烧录","download","verify","scan","init"];
     internal nint Window { get; private set; }
@@ -312,7 +420,7 @@ internal sealed class AbWire(string port,bool eraseBeforeFlash=false)
         if (data.Length is 0 or >65536) return null;
         try
         {
-            string text=Encoding936.GetString(data,0,data.Length-(data[^1]==0?1:0));
+            string text=DecodeText(data.AsSpan(0,data.Length-(data[^1]==0?1:0)));
             return text.Any(char.IsControl) ? null : text;
         }
         catch (DecoderFallbackException) {return null;}
@@ -359,6 +467,14 @@ internal sealed class AbWire(string port,bool eraseBeforeFlash=false)
         bool zero=numeric && raw==0;
         var label=status.TrimEnd('.', '…', ' ');
         bool scan=label is "扫描中" or "扫描" or "scan" or "scanning";
+        bool ready=label is "就绪" or "ready" or "设备就绪" or "device ready" or "已就绪" or "设备已就绪";
+        // A ready frame after StartDownload is a display signal only, never a
+        // second start authorization. A matching init frame may have been omitted.
+        if (Sent && Scanning && !Writing && !transfer && ready && zero && (named || _portReported) && detail is "" or "connected")
+        {
+            Phase="ready";
+            return true;
+        }
         if (!Sent && !Writing)
         {
             if (!transfer && scan && !InFlight)
@@ -369,7 +485,7 @@ internal sealed class AbWire(string port,bool eraseBeforeFlash=false)
             }
             if (status.Contains("未就绪") || status.Contains("not ready") || status.Contains("unready") || status.Contains("未准备") || detail.Contains("未就绪") || detail.Contains("not ready"))
             { Phase="unready"; return false; }
-            if (!transfer && label is "就绪" or "ready" or "设备就绪" or "device ready" or "已就绪" or "设备已就绪")
+            if (!transfer && ready)
             {
                 Phase="ready";
                 TargetSeen |= named;

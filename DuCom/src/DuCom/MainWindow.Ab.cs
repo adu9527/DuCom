@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Automation;
+using System.Windows.Input;
 using DuCom.ViewModels;
 
 namespace DuCom;
@@ -16,42 +18,67 @@ public sealed class AbWidthConverter : IMultiValueConverter
 public partial class MainWindow
 {
     private static readonly string[] AbStandardTargets = ["Debug", "Release"];
-    private void AbTools_Opened(object sender, RoutedEventArgs e)
-    {
-        if (e.OriginalSource != sender || sender is not MenuItem menu || menu.Items[1] is not MenuItem recent || DataContext is not MainViewModel vm) return;
-        recent.Items.Clear();
-        foreach (var choice in vm.AbRecent)
-        {
-            var row = new MenuItem { Header = new TextBlock { Text = choice.Label, MaxWidth = 490, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = choice.Path };
-            row.Click += (_, _) => vm.OpenAbChoice(choice);
-            recent.Items.Add(row);
-        }
-        recent.IsEnabled = recent.Items.Count != 0 && !vm.RunAbCommand.IsRunning;
-    }
     private void AbProject_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || sender is not Button button || vm.RunAbCommand.IsRunning) return;
-        var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        button.ContextMenu = menu;
+        if (DataContext is not MainViewModel vm || sender is not Button button || !vm.CanToggleAbFlash || vm.RunAbCommand.IsRunning) return;
+        var menu = BuildAbProjectMenu(vm);
+        button.ContextMenu=menu;
+        menu.Closed+=(_,_)=> { if (button.ContextMenu==menu) button.ContextMenu=null; };
+        OpenButtonContextMenu(button);
+    }
+    internal ContextMenu BuildAbProjectMenu(MainViewModel vm)
+    {
+        var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MinWidth=212 };
         menu.Items.Add(new MenuItem { Header = FindResource("Ab.Open"), Command = vm.AbOpenCommand });
-        menu.Items.Add(new MenuItem { Header = FindResource("Ab.Remark"), Command = vm.AbRenameCommand });
-        menu.Items.Add(new Separator());
-        foreach (var name in AbStandardTargets.Concat(vm.AbTargets).Distinct(StringComparer.Ordinal))
+        if (vm.HasAbProject)
         {
-            bool available = vm.AbTargets.Contains(name,StringComparer.Ordinal);
-            var target = new MenuItem { Header = name, IsChecked = name == vm.AbCurrent?.Target, IsEnabled = available,
-                Command = vm.AbSelectCommand, CommandParameter = name, ToolTip = available ? null : FindResource("Ab.TargetMissing") };
-            ToolTipService.SetShowOnDisabled(target,true);
-            menu.Items.Add(target);
+            menu.Items.Add(new MenuItem { Header = FindResource("Ab.Remark"), Command = vm.AbRenameCommand });
+            menu.Items.Add(new Separator());
+            foreach (var name in AbStandardTargets.Concat(vm.AbTargets).Distinct(StringComparer.Ordinal))
+            {
+                bool available = vm.AbTargets.Contains(name,StringComparer.Ordinal);
+                var target = new MenuItem { Header = name, IsChecked = name == vm.AbCurrent?.Target, IsEnabled = available,
+                    Command = vm.AbSelectCommand, CommandParameter = name, ToolTip = available ? null : FindResource("Ab.TargetMissing") };
+                ToolTipService.SetShowOnDisabled(target,true);
+                menu.Items.Add(target);
+            }
         }
-        menu.Items.Add(new Separator());
+        if (vm.AbRecent.Length>0) menu.Items.Add(new Separator());
         foreach (var item in vm.AbRecent)
         {
-            var row = new MenuItem { Header = new TextBlock { Text = item.Label, MaxWidth = 490, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = item.Path };
+            var header=new DockPanel {MinWidth=174};
+            var icon=new System.Windows.Shapes.Path
+            {
+                Data=System.Windows.Media.Geometry.Parse("M 1,1 L 11,11 M 11,1 L 1,11"),
+                Width=12, Height=12, StrokeThickness=1.5, IsHitTestVisible=false
+            };
+            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"Brush.TextSecondary");
+            var remove=new Button
+            {
+                Style=(Style)FindResource("Style.TopNavButton"), Padding=new Thickness(0), MinWidth=26, Width=26,Height=26,
+                ToolTip=FindResource("Ab.RemoveRecent"), Content=icon
+            };
+            AutomationProperties.SetName(remove,$"{FindResource("Ab.RemoveRecent")} {item.Label}");
+            DockPanel.SetDock(remove,Dock.Right);
+            header.Children.Add(remove);
+            header.Children.Add(new TextBlock {Text=item.Label,MaxWidth=360,Margin=new Thickness(0,0,12,0),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
+            var row=new MenuItem {Header=header,ToolTip=item.Path,HorizontalContentAlignment=HorizontalAlignment.Stretch};
+            AutomationProperties.SetName(row,item.Label);
+            void Forget() { menu.IsOpen=false; vm.ForgetAbProject(item); }
+            remove.Click+=(_,args)=>{args.Handled=true; Forget();};
+            row.PreviewKeyDown+=(_,args)=>{if (args.Key==Key.Delete) {args.Handled=true; Forget();}};
             row.Click += (_, _) => vm.OpenAbChoice(item);
             menu.Items.Add(row);
         }
-        menu.Items.Add(new MenuItem { Header = FindResource("Ab.Close"), Command = vm.AbCloseCommand });
-        OpenButtonContextMenu(button);
+        if (vm.AbRecent.Length>0)
+        {
+            var clear=new MenuItem { Header=FindResource("Ab.ClearRecent") };
+            clear.Click+=(_,_)=>vm.ClearAbHistory();
+            menu.Items.Add(clear);
+        }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(vm.HasAbProject ? new MenuItem { Header = FindResource("Ab.Close"), Command = vm.AbCloseCommand }
+            : new MenuItem { Header = FindResource("Ab.Settings"), Command = vm.AbSetupCommand });
+        return menu;
     }
 }

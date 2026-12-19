@@ -9,7 +9,10 @@ internal partial class AbToolsWindow : Window
     internal AbProfile Profile { get; private set; }
     internal AbToolsWindow(AbProfile profile)
     {
-        InitializeComponent(); Profile = profile;
+        InitializeComponent();
+        Profile = profile;
+        MaxHeight = SystemParameters.WorkArea.Height;
+        MaxWidth = SystemParameters.WorkArea.Width;
         Ide.Text = profile.Ide; Tool.Text = profile.Downloader;
         EnableFlash.IsChecked = profile.FlashEnabled;
         RestorePort.IsChecked = profile.Restore; Remember.IsChecked = profile.Remember;
@@ -23,8 +26,13 @@ internal partial class AbToolsWindow : Window
     }
     private async void Save(object sender, RoutedEventArgs e)
     {
-        var next = Profile with { FlashEnabled = EnableFlash.IsChecked == true, Quiet = true, Ide = Ide.Text.Trim().Trim('"'), Downloader = Tool.Text.Trim().Trim('"'), AutoStart = true, Restore = RestorePort.IsChecked == true, Remember = Remember.IsChecked == true };
-        IsEnabled = false;
+        var next = Profile with
+        {
+            FlashEnabled = EnableFlash.IsChecked == true, Quiet = true, AutoStart = true,
+            Ide = Ide.Text.Trim().Trim('"'), Downloader = Tool.Text.Trim().Trim('"'),
+            Restore = RestorePort.IsChecked == true, Remember = Remember.IsChecked == true
+        };
+        Fields.IsEnabled = SaveButton.IsEnabled = false;
         try
         {
             await Task.Run(next.CheckTools);
@@ -39,6 +47,6 @@ internal partial class AbToolsWindow : Window
             Program.DiagnosticLog?.Warning("[AB] tools.rejected " + reason);
             if (IsLoaded) ThemedMessageDialog.ShowInfo(this, FindResource("Ab.Scope") + "\n" + reason, Title);
         }
-        finally { IsEnabled = true; }
+        finally { Fields.IsEnabled = SaveButton.IsEnabled = true; }
     }
 }

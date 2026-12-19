@@ -42,10 +42,21 @@ public sealed class AbStationTests
     }
 
     [Fact]
-    public void CopyRemovesSideEffects()
+    public void BuildEnvironmentDoesNotInheritUnusableTempOrChangeHost()
     {
-        const string line = "riscv32-elf-xmaker -b download.xm || goto err";
-        Assert.Equal("build", AbStation.BuildOnly("build\nif exist C:\\upload\\upload.bat (call upload)\n" + line));
-        Assert.Throws<InvalidDataException>(() => AbStation.BuildOnly(line + "\n" + line));
+        var start=new System.Diagnostics.ProcessStartInfo();
+        var original=Environment.GetEnvironmentVariable("TEMP");
+        start.Environment["TEMP"]=@"Z:\missing";
+        AbStation.ConfigureBuildEnvironment(start,new AbTrace().Id);
+        var folder=start.Environment["TEMP"]!;
+        try
+        {
+            Assert.True(Directory.Exists(folder));
+            Assert.Empty(Directory.EnumerateFiles(folder));
+            Assert.Equal(folder,start.Environment["TMP"]);
+            Assert.Equal(folder,start.Environment["TMPDIR"]);
+            Assert.Equal(original,Environment.GetEnvironmentVariable("TEMP"));
+        }
+        finally {Directory.Delete(folder);}
     }
 }

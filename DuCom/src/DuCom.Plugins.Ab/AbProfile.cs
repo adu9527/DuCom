@@ -17,7 +17,7 @@ internal sealed record AbProfile(string Ide, string Downloader, bool AutoStart, 
     public bool Reopen { get; init; } = true;
     // Older profiles already support flashing. This setting never starts a task.
     public bool FlashEnabled { get; init; } = true;
-    internal bool AllowsMode(string? mode) => mode is "build" or "rebuild" || (FlashEnabled && mode is ("flash" or "only" or "firmware"));
+    internal bool AllowsMode(string? mode) => mode is "build" or "rebuild" || (FlashEnabled && mode is ("flash" or "rebuild-flash" or "only" or "firmware"));
     [System.Text.Json.Serialization.JsonPropertyName("MinimizeAfterScan")]
     public bool Quiet { get; init; }
     internal static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuCom", "AB");
@@ -32,6 +32,30 @@ internal sealed record AbProfile(string Ide, string Downloader, bool AutoStart, 
         return new("", "", true, true, true, []);
     }
     internal AbProfile WithProject(AbChoice choice) => this with { Reopen = true, Recent = [choice, .. Recent.Where(x => !x.Path.Equals(choice.Path, StringComparison.OrdinalIgnoreCase)).Take(7)] };
+    internal AbProfile WithoutProjects(IEnumerable<AbChoice> removed)
+    {
+        var paths=removed.Select(c=>c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return this with
+        {
+            Recent=Recent.Where(c=>!paths.Contains(c.Path)).ToArray(),
+            // Never silently restore the next entry when the last-opened project disappears.
+            Reopen=Reopen && Recent.Length>0 && !paths.Contains(Recent[0].Path)
+        };
+    }
+    internal static bool IsMissingProject(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\",StringComparison.Ordinal)) return false;
+        try
+        {
+            return File.GetAttributes(path).HasFlag(FileAttributes.Directory);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // A disconnected drive is not evidence of a deleted project.
+            return Directory.Exists(Path.GetPathRoot(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
     internal void Save()
     {
         Directory.CreateDirectory(Home);
@@ -84,7 +108,9 @@ internal sealed record AbProfile(string Ide, string Downloader, bool AutoStart, 
             var name = (string?)t.Attribute("title") ?? "";
             if (name.Length is 0 or > 80 || name.Trim() != name || !name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') || !unique.Add(name)) throw new InvalidDataException("TARGET_INVALID");
             string? Option(XElement x, string key) => x.Elements("Option").Attributes(key).SingleOrDefault()?.Value;
-            if ((Option(t, "compiler") ?? Option(project, "compiler")) != "riscv32-v3" || !string.Equals(Option(t,"output")?.Replace('\\','/'), "Output/bin/app.rv32", StringComparison.OrdinalIgnoreCase)) continue;
+            var compiler=(Option(t,"compiler") ?? Option(project,"compiler"))?.ToLowerInvariant();
+            if (compiler is not ("riscv32" or "riscv32-v1" or "riscv32-v2" or "riscv32-v3") ||
+                !string.Equals(Option(t,"output")?.Replace('\\','/'), "Output/bin/app.rv32", StringComparison.OrdinalIgnoreCase)) continue;
             names.Add(name);
         }
         return names.Count > 0 ? names.ToArray() : throw new InvalidDataException("UNSUPPORTED_LAYOUT");

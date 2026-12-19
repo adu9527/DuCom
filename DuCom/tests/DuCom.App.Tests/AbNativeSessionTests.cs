@@ -29,6 +29,7 @@ public sealed class AbNativeSessionTests
         public int BusyChecks {get;init;}
         public bool SimulateErase {get;init;}
         public bool ReplyOnClose {get;init;}
+        public bool ClearStatusOnClose {get;init;}
         public bool ReleasedBeforeExit {get;private set;}
         public string? CloseFrame {get;init;}
         public int ExitWaits, WindowCloseCount;
@@ -62,8 +63,11 @@ public sealed class AbNativeSessionTests
         }
         public int ProcessId=>Environment.ProcessId;
         public bool Exited=>_closed;
+        public int ExitCode=>0;
+        public bool ExitAtLaunch {get;init;}
         public void Launch(nint host)
         {
+            if (ExitAtLaunch) { _closed=true; return; }
             _host=host;
             Emit("StartOK|"+_handle);
             if (EarlyScan)
@@ -136,6 +140,7 @@ public sealed class AbNativeSessionTests
             {
                 _released=true;
                 if (IgnoreClose || ReplyOnClose) Emit(CloseFrame ?? "DevChange|removed|COM88");
+                if (ClearStatusOnClose) { Emit("DownSta|COM88|0||"); Emit("DevChange|0"); }
             }
             return 1;
         }
@@ -155,6 +160,30 @@ public sealed class AbNativeSessionTests
         public void RecordRelease(bool available)=>Confirmed=available;
         public void Dispose()=>_window.Dispose();
     }
+    [Fact]
+    public void ZeroExitBeforeHandshakeIsNotACompletedFlash() => WpfTestDispatcher.Run(()=>
+    {
+        var peer=new Peer(false,false){ExitAtLaunch=true};
+        var logs=new List<string>();
+        var task=AbBackgroundBurn.RunSessionAsync(peer,"COM88",()=>true,()=>true,_=>{},_=>{},new(logs.Add),new(),default);
+        Pump(task);
+        Assert.Equal("IPC_STARTUP_EXIT",task.GetAwaiter().GetResult());
+        Assert.Empty(peer.Commands);
+        Assert.Contains(logs,s=>s.Contains("event=ipc.exit code=0 handshake=False sent=False",StringComparison.Ordinal));
+    });
+    [Theory]
+    [InlineData("OK|Com_CloseAll",true)]
+    [InlineData("Other|unknown",false)]
+    public void VendorClearSequenceAfterTxErrorAllowsOnlyConfirmedCleanup(string reply,bool released) => WpfTestDispatcher.Run(()=>
+    {
+        var peer=new Peer(false,true){EarlyScan=true,ReplyOnClose=true,CloseFrame=reply,ClearStatusOnClose=true,FinalLog="IPC_SERIAL_TX_ERROR"};
+        var task=AbBackgroundBurn.RunSessionAsync(peer,"COM88",()=>true,()=>true,_=>{},_=>{},new(),new(),default);
+        Pump(task);
+        Assert.Equal("IPC_SERIAL_TX_ERROR",task.GetAwaiter().GetResult());
+        Assert.Equal("CloseCom",Assert.Single(peer.Commands));
+        Assert.Equal(released,peer.Confirmed);
+        Assert.Equal(released,peer.Exited);
+    });
     [Theory]
     [InlineData("DOWNLOADED","DownSta||0|就绪|","DOWNLOADED")]
     [InlineData("DOWNLOADED","DownSta|COM88|10000|完成","DOWNLOADED")]
@@ -541,10 +570,65 @@ public sealed class AbNativeSessionTests
             Assert.Equal(["StartDownload","CloseCom"],peer.Commands.ToArray());
             Assert.Equal(2,peer.Checks);
             Assert.Single(stages,s=>s=="Ab.Scan");
+            Assert.Single(stages,s=>s=="Ab.DeviceFound");
+            Assert.True(stages.IndexOf("Ab.Scan")<stages.IndexOf("Ab.DeviceFound"));
+            Assert.True(stages.IndexOf("Ab.DeviceFound")<stages.IndexOf("Ab.StartAfterScan"));
             Assert.Single(stages,s=>s=="Ab.StartAfterScan");
             Assert.True(peer.Confirmed);
         });
     }
+    [Fact]
+    public void InitWakesScanningDispatcherBeforeReadyWithoutStartingOrInventingProgress() => WpfTestDispatcher.Run(()=>
+    {
+        using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var dispatcher=Dispatcher.CurrentDispatcher;
+        var peer=new Peer(false,false){EarlyScan=true,ScanOnly=true};
+        var stages=new List<string>();
+        var progress=new List<decimal>();
+        var gate=new AbStartGate();
+        void Show(string stage)
+        {
+            dispatcher.VerifyAccess();
+            stages.Add(stage);
+            if (stage=="Ab.Scan") dispatcher.InvokeAsync(()=>
+            {
+                peer.NotifyHost("DownSta|COM8|0|初始化");
+                peer.NotifyHost("DownSta|COM88|0|初始化");
+            });
+            if (stage=="Ab.DeviceFound")
+            {
+                Assert.True(gate.Pending);
+                Assert.Empty(peer.Commands);
+                Assert.Empty(progress);
+                dispatcher.InvokeAsync(()=>peer.NotifyHost("DownSta|COM88|0|就绪"));
+            }
+        }
+        var task=AbBackgroundBurn.RunSessionAsync(peer,"COM88",()=>true,()=>true,Show,progress.Add,new(),gate,stop.Token);
+        Pump(task);
+        Assert.Equal("DOWNLOADED",task.GetAwaiter().GetResult());
+        Assert.Single(stages,s=>s=="Ab.DeviceFound");
+        Assert.Equal([43.21m,100m],progress.ToArray());
+        Assert.Equal(["StartDownload","CloseCom"],peer.Commands.ToArray());
+    });
+    [Fact]
+    public void SilentScanCanBeCancelledFromDispatcherWhileAwaitingFrames() => WpfTestDispatcher.Run(()=>
+    {
+        using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var peer=new Peer(false,false){EarlyScan=true,ScanOnly=true};
+        var gate=new AbStartGate();
+        var stages=new List<string>();
+        void Show(string stage)
+        {
+            stages.Add(stage);
+            if (stage=="Ab.Scan") Dispatcher.CurrentDispatcher.InvokeAsync(()=>stop.Cancel());
+        }
+        var task=AbBackgroundBurn.RunSessionAsync(peer,"COM88",()=>true,()=>true,Show,_=>{},new(),gate,stop.Token);
+        Pump(task);
+        Assert.True(task.IsCanceled);
+        Assert.True(gate.Pending);
+        Assert.DoesNotContain("Ab.DeviceFound",stages);
+        Assert.Equal("CloseCom",Assert.Single(peer.Commands));
+    });
     [Theory]
     [InlineData("DownSta||0|未就绪|",true)]
     [InlineData("DevChange|0|COM88",true)]

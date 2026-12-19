@@ -32,12 +32,16 @@ internal sealed partial class AbStation
         _ideDigest = Hash(Ide);
         var chip = Directory.GetParent(choice.Path)!;
         if (chip.Parent?.Name.Equals("projects", StringComparison.OrdinalIgnoreCase) != true ||
-            chip.Parent.Parent?.Name.Equals("app", StringComparison.OrdinalIgnoreCase) != true ||
-            !chip.Name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) throw new InvalidDataException("UNSUPPORTED_LAYOUT");
+            chip.Parent.Parent?.Parent == null ||
+            !chip.Name.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '+')) throw new InvalidDataException("UNSUPPORTED_LAYOUT");
         ProjectSuffix = Path.Combine("app", "projects", chip.Name, "app.cbp");
         _projectHash = Hash(choice.Path);
         if (!AbProfile.Targets(choice.Path).Contains(choice.Target, StringComparer.Ordinal)) throw new InvalidDataException("TARGET_CHANGED");
-        Run = Path.Combine(chip.Parent.Parent.Parent!.FullName, "DuComRuns", id);
+        // Keep legacy helper paths short, independent of SDK nesting and permissions.
+        Run = Path.Combine(AbProfile.Home, "DuComRuns", id);
+        var relativeRun=Path.GetRelativePath(SourceRoot,Run);
+        if (!Path.IsPathFullyQualified(relativeRun) && !relativeRun.StartsWith(@"..\",StringComparison.Ordinal))
+            throw new InvalidDataException("UNSUPPORTED_LAYOUT");
     }
     // A file selected by the user is a separate, one-shot input, never a build cache entry.
     private AbStation(AbProfile tools, string file, string runDirectory, CancellationToken token)
@@ -95,14 +99,14 @@ internal sealed partial class AbStation
         if (_digest is null || CountProcesses("Downloader") != (resident == null ? 0 : 1) || resident?.HasExited == true) throw new InvalidOperationException("CLOSE_DOWNLOADER");
         if (File.Exists(Config + ".ducom-pending")) throw new InvalidOperationException("RECOVERY_REQUIRED");
         Verify(_choice.Path, _projectHash); Verify(Firmware, _digest);
-        if (_inputs == null || _inputs != Fingerprint(SourceRoot,new AbBuildGate(),CancellationToken.None)) throw new InvalidOperationException("INPUTS_CHANGED");
+        if (_inputs == null || _inputs != BuildFingerprint(new AbBuildGate(),CancellationToken.None)) throw new InvalidOperationException("INPUTS_CHANGED");
         if (resident == null) PrepareConfig(XDocument.Load(Config),port,Firmware);
         else ValidateResident(XDocument.Load(Config),port);
     }
     private string? _inputs;
     internal static string BuildFlag(bool rebuild) => rebuild ? "--rebuild" : "--build";
     private string CachePath => Path.Combine(AbProfile.Home,"build-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        "ab107\0" + _choice.Path + "\0" + _choice.Target + "\0" + Ide + "\0" + _ideDigest))) + ".cache");
+        "ab108\0" + _choice.Path + "\0" + _choice.Target + "\0" + Ide + "\0" + _ideDigest))) + ".cache");
     internal void StoreBuild(AbTrace trace, bool invalidate = false)
     {
         try
@@ -131,10 +135,13 @@ internal sealed partial class AbStation
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { trace.Mark("cache.unavailable"); return null; }
     }
     private string SourceRoot => Directory.GetParent(_choice.Path)!.Parent!.Parent!.FullName;
-    internal static string Fingerprint(string source, AbBuildGate gate, CancellationToken token, string? dest = null)
+    private string SourceFirmware => Path.Combine(Path.GetDirectoryName(_choice.Path)!,"Output","bin","app.dcf");
+    private string BuildFingerprint(AbBuildGate gate,CancellationToken token,string? dest=null) =>
+        Fingerprint(SourceRoot,gate,token,dest,Path.Combine(Path.GetDirectoryName(SourceFirmware)!,"Settings"));
+    internal static string Fingerprint(string source, AbBuildGate gate, CancellationToken token, string? dest = null,string? settings=null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        VisitInputs(source,dest,gate,hash,"",token);
+        VisitInputs(source,dest,gate,hash,"",settings,token);
         return Convert.ToHexString(hash.GetHashAndReset());
     }
     internal bool Reuse(AbStation previous, AbBuildGate gate, CancellationToken token)
@@ -142,7 +149,7 @@ internal sealed partial class AbStation
         if (previous._inputs == null || previous._digest == null || previous._tools != _tools || previous._ideDigest != _ideDigest ||
             previous._choice.Path != _choice.Path || previous._choice.Target != _choice.Target || previous._projectHash != _projectHash ||
             !File.Exists(previous.Firmware) || previous._digest != Hash(previous.Firmware) ||
-            Fingerprint(SourceRoot,gate,token) != previous._inputs) return false;
+            BuildFingerprint(gate,token) != previous._inputs) return false;
         gate.Wait(token);
         AbProfile.Local(previous.Firmware,"app.dcf");
         if (SettingsDigest(previous.Firmware,token)!=previous._settingsDigest) return false;
@@ -150,13 +157,15 @@ internal sealed partial class AbStation
         Directory.CreateDirectory(Path.GetDirectoryName(Firmware)!);
         File.Copy(previous.Firmware,Firmware,false);
         Verify(Firmware,previous._digest);
-        CopySettings(previous.Firmware,Firmware,previous._settingsDigest,gate,token);
-        _settingsDigest=previous._settingsDigest;
+        // A .setting is a Downloader input, not a compiler input. Always stage the
+        // current project files, even when reusing a verified DCF for download only.
+        _settingsDigest=SettingsDigest(SourceFirmware,token);
+        CopySettings(SourceFirmware,Firmware,_settingsDigest,gate,token);
         _inputs = previous._inputs;
         _digest = previous._digest;
         return true;
     }
-    private static void VisitInputs(string source, string? dest, AbBuildGate gate, IncrementalHash hash, string relative, CancellationToken token)
+    private static void VisitInputs(string source, string? dest, AbBuildGate gate, IncrementalHash hash, string relative, string? settings,CancellationToken token)
     {
         if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("LINK_NOT_ALLOWED");
         if (dest != null) Directory.CreateDirectory(dest);
@@ -172,23 +181,35 @@ internal sealed partial class AbStation
             if ((attr & FileAttributes.Directory) != 0)
             {
                 hash.AppendData(Encoding.UTF8.GetBytes("D" + rel + "\0"));
-                VisitInputs(entry,target,gate,hash,rel,token);
+                VisitInputs(entry,target,gate,hash,rel,settings,token);
             }
             else if (name.ToLowerInvariant() is not ("app.dcf" or "app.rv32" or "app.bin" or "app.depend" or "app.layout" or "appxm.o"))
             {
                 if (target != null) File.Copy(entry,target,false);
+                if (source.Equals(settings,StringComparison.OrdinalIgnoreCase) && Path.GetExtension(name).Equals(".setting",StringComparison.OrdinalIgnoreCase)) continue;
                 hash.AppendData(Encoding.UTF8.GetBytes("F" + rel + "\0"));
                 using var input = File.OpenRead(target ?? entry);
                 hash.AppendData(SHA256.HashData(input));
             }
         }
     }
-    internal static string BuildOnly(string text)
+    internal static void ConfigureBuildEnvironment(ProcessStartInfo start, string run)
     {
-        const string trigger = "riscv32-elf-xmaker -b download.xm || goto err";
-        var lines = text.Split('\n');
-        if (lines.Count(l => l.Trim() == trigger) != 1) throw new InvalidDataException("HOOK_CHANGED");
-        return string.Join("\n", lines.Where(l => l.Trim() != trigger && !l.TrimStart().StartsWith(@"if exist C:\upload\upload.bat", StringComparison.OrdinalIgnoreCase)));
+        // Code::Blocks and all SDK subprocesses inherit this environment, never the
+        // other way around. A PyInstaller one-file helper needs a writable short path.
+        var folder=Path.Combine(AbProfile.Home,"tmp",Path.GetFileName(run));
+        try
+        {
+            Directory.CreateDirectory(folder);
+            using var probe=new FileStream(Path.Combine(folder,".probe"),FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose);
+            probe.WriteByte(0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException("BUILD_TEMP_UNAVAILABLE",ex);
+        }
+        start.Environment["TEMP"]=start.Environment["TMP"]=start.Environment["TMPDIR"]=folder;
+        start.Environment["PYINSTALLER_RESET_ENVIRONMENT"]="1";
     }
     internal async Task BuildAsync(bool rebuild, AbTrace trace, AbBuildGate gate, CancellationToken token, AbStation? prior = null)
     {
@@ -198,18 +219,14 @@ internal sealed partial class AbStation
         trace.Mark("build.tool",$"ideVersion={AbProfile.ToolVersion(Ide)}");
         var project = _choice.Path;
         trace.Mark("build.copy");
-        var app = Directory.GetParent(project)!.Parent!.Parent!.FullName;
         if (Directory.Exists(Sandbox) && (File.GetAttributes(Sandbox) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("LINK_NOT_ALLOWED");
-        _inputs = Fingerprint(app,gate,token,Path.Combine(Run,"app"));
+        _inputs = BuildFingerprint(gate,token,Path.Combine(Run,"app"));
         string cbp = Path.Combine(Run, ProjectSuffix);
         string bin = Path.GetDirectoryName(Firmware)!;
         Verify(cbp, _projectHash);
         trace.Mark("hooks.verify");
         ValidateHooks(XDocument.Load(cbp));
-        var post = Path.Combine(bin, "postbuild.bat");
-        Verify(post, "C8127CFB120435E250C70565D4419C2C4C51EB790C59B1AFF196EBB92CD32855");
-        Verify(Path.Combine(bin, "prebuild.bat"), "28B689E5274AE8395E8C1A071900FE6231110AE3CD16B3F83B4BEE7F3F4C6B06");
-        File.WriteAllBytes(post, Encoding.Latin1.GetBytes(BuildOnly(Encoding.Latin1.GetString(File.ReadAllBytes(post)))));
+        AbBuildScripts.Prepare(bin);
         if (File.Exists(Firmware)) throw new InvalidDataException("STALE_DCF");
         SeedObjects(rebuild ? null : prior,gate,trace,token);
         var start = new ProcessStartInfo(Ide) { WorkingDirectory = Path.GetDirectoryName(cbp)!, UseShellExecute = false,
@@ -219,6 +236,7 @@ internal sealed partial class AbStation
         start.ArgumentList.Add(BuildFlag(rebuild));
         start.ArgumentList.Add("--target=" + _choice.Target);
         start.ArgumentList.Add(cbp);
+        ConfigureBuildEnvironment(start,Run);
         token.ThrowIfCancellationRequested();
         gate.Wait(token);
         // Check only against the user's executable at the start of this task, not a release allowlist.
@@ -251,14 +269,18 @@ internal sealed partial class AbStation
                 }
             }
         }
+        var preflight = Path.Combine(bin,AbBuildScripts.PreMarker);
+        if (!File.Exists(preflight) && File.Exists(Path.Combine(bin,AbBuildScripts.PreStarted))) throw new InvalidDataException("PREBUILD_INCOMPLETE");
         if (process.ExitCode != 0) throw new InvalidOperationException($"BUILD_EXIT_{process.ExitCode}");
+        if (!File.Exists(preflight) || new FileInfo(preflight).Length > 16 || File.ReadAllText(preflight).Trim() != "ok")
+            throw new InvalidDataException("PREBUILD_INCOMPLETE");
         await gate.WaitAsync(token).ConfigureAwait(false);
         foreach (var file in new[] { "app.rv32", "app.bin", "app.dcf" })
         {
             var info = new FileInfo(Path.Combine(bin, file));
             if (!info.Exists || info.Length == 0 || info.LastWriteTimeUtc < began.AddSeconds(-2)) throw new InvalidDataException("NO_FRESH_" + file);
         }
-        if (_inputs != Fingerprint(app,gate,token)) throw new InvalidOperationException("INPUTS_CHANGED");
+        if (_inputs != BuildFingerprint(gate,token)) throw new InvalidOperationException("INPUTS_CHANGED");
         _digest = Hash(Firmware);
         _settingsDigest = SettingsDigest(Firmware,token);
         SaveObjects(trace,token);
@@ -274,11 +296,18 @@ internal sealed partial class AbStation
     internal static void ValidateHooks(XDocument doc)
     {
         if (doc.Descendants().Any(x => x.Name.LocalName is "Script" or "MakeCommands" or "Makefile")) throw new InvalidDataException("CUSTOM_BUILD");
+        if (doc.Descendants("Project").Elements("Option").Attributes("title").Any(a=>!a.Value.Equals("app",StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("CUSTOM_BUILD");
+        foreach (var attr in doc.Descendants().Attributes("buildCommand"))
+        {
+            if (attr.Value.Trim() is not ("" or "$compiler $options $includes -E -P -x c -c $file -o $(TARGET_OUTPUT_DIR)appxm.o" or "$compiler $options $includes -E -P -x c -c $file -o $(TARGET_OBJECT_DIR)ram.o"))
+                throw new InvalidDataException("CUSTOM_BUILD");
+        }
         foreach (var attr in doc.Descendants().Attributes().Where(a => a.Name.LocalName is "before" or "after" && a.Parent?.Name.LocalName == "Add"))
         {
             var cmd = attr.Value.Trim().Replace('/','\\');
             if (cmd is @"Output\bin\copy_tone.bat" or @"Output\bin\anc.bat" or @"Output\bin\prebuild.bat $(PROJECT_NAME)" or @"Output\bin\postbuild.bat $(PROJECT_NAME)") continue;
-            if (!System.Text.RegularExpressions.Regex.IsMatch(cmd, "^\\$compiler \\$options \\$includes -E -P -x c -c \"\\$\\(PROJECT_DIR\\)[Oo]utput\\\\bin\\\\(copy_tone|anc|res_user|flash_usage)\\.xm\" -o \"\\$\\(PROJECT_DIR\\)[Oo]utput\\\\bin\\\\\\1\\.(bat|ps1)\"$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)) throw new InvalidDataException("UNVERIFIED_HOOK");
+            if (!System.Text.RegularExpressions.Regex.IsMatch(cmd, "^\\$compiler \\$options \\$includes -E -P -x c -c \"\\$\\(PROJECT_DIR\\)[Oo]utput\\\\bin\\\\(copy_tone|anc|res|res_user|flash_usage)\\.xm\" -o \"\\$\\(PROJECT_DIR\\)[Oo]utput\\\\bin\\\\\\1\\.(bat|ps1)\"$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)) throw new InvalidDataException("UNVERIFIED_HOOK");
         }
     }
     internal static void CheckInterrupted(AbProfile tools, AbTrace trace)
