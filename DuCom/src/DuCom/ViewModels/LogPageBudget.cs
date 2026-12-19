@@ -155,5 +155,14 @@ internal sealed class LogPageCursorTable
         }
     }
 
+    internal void Reset()
+    {
+        lock (_gate)
+        {
+            _bindings.Clear();
+            _order.Clear();
+        }
+    }
+
     internal readonly record struct Binding(string Handle, long Generation, long Position);
 }

@@ -221,6 +221,15 @@ public partial class ShortcutsSettingsViewModel : ObservableObject
 
     public void CancelPendingEdit() => CancelEditShortcut();
 
+    /// <summary>Refreshes the displayed rows after another host entry (CLI) changed the shared manager.</summary>
+    internal void RefreshAfterExternalChange()
+    {
+        _editingDefinition = null;
+        IsEditingShortcut = false;
+        EditingErrorMessage = string.Empty;
+        RefreshShortcutRows();
+    }
+
     private bool TrySave(Action rollback)
     {
         try

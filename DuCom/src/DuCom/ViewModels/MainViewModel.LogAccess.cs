@@ -17,7 +17,7 @@ public partial class MainViewModel
     {
         _grant?.Revoke();
         _grant = null;
-        _controlCommands = CreateControlRegistry(this, _serialCapture);
+        RebuildControlRegistry();
     }
 
     [RelayCommand(CanExecute = nameof(CanManageLogAccess))]
@@ -55,7 +55,7 @@ public partial class MainViewModel
         string? answer = ThemedInputDialog.Prompt(owner, message, title, grant.Handle);
         if (answer != grant.Handle || !grant.IsEnabled) return;
         _grant = grant;
-        _controlCommands = CreateControlRegistry(this, _serialCapture, grant);
+        RebuildControlRegistry();
     }
 }
 

@@ -155,7 +155,8 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         RememberPortOverride(session.PortName);
     }
 
-    internal async Task<SessionViewModel?> OpenPortAsync(string portName, bool sessionRestore = false)
+    internal async Task<SessionViewModel?> OpenPortAsync(string portName, bool sessionRestore = false,
+        bool activate = true, CancellationToken cancellationToken = default)
     {
         if (!_discoveredPorts.Contains(portName))
         {
@@ -195,7 +196,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         try
         {
             bool rightPane = RightSessions.Contains(session);
-            if (rightPane) SelectedRightSession = session;
+            if (rightPane && activate) SelectedRightSession = session;
             if (!_discoveredPorts.Contains(portName))
             {
                 session.IsAvailable = false;
@@ -204,7 +205,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
                 Program.DiagnosticLog?.Information($"Ignored open request after serial port disappeared during session rebuild. Port={portName}");
                 return null;
             }
-            PortCommandResult result = await session.OpenAsync();
+            PortCommandResult result = await session.OpenAsync(cancellationToken);
             if (!Sessions.Contains(session))
             {
                 Program.DiagnosticLog?.Information($"Ignored late open result after session tab was closed. Port={portName}; Result={result}");
@@ -219,8 +220,11 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
                     Program.DiagnosticLog?.Information($"Open failed after serial port disappeared; suppressing failure dialog. Port={portName}; Result={result}");
                     return null;
                 }
-                if (!rightPane && previous is not null && !ReferenceEquals(previous, session) && Sessions.Contains(previous)) SelectedSession = previous;
-                else if (!rightPane) SelectedSession = session;
+                if (activate)
+                {
+                    if (!rightPane && previous is not null && !ReferenceEquals(previous, session) && Sessions.Contains(previous)) SelectedSession = previous;
+                    else if (!rightPane) SelectedSession = session;
+                }
                 string message = _callbacks.Localize("Status.OpenFailed").Replace("{0}", session.FaultMessage, StringComparison.Ordinal);
                 _callbacks.SetStatus(message);
                 Program.DiagnosticLog?.Warning($"Open failed. Port={portName}; Result={result}; Fault={session.FaultMessage}; CreatedNew={created}; Restore={sessionRestore}");
@@ -229,7 +233,7 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             }
             else
             {
-                if (!rightPane) SelectedSession = session;
+                if (!rightPane && activate) SelectedSession = session;
                 _callbacks.SetStatus(string.Empty);
                 if (session.IsOpen) RememberPortOverride(portName);
                 Program.DiagnosticLog?.Information($"Open command completed. Port={portName}; Result={result}; IsOpen={session.IsOpen}; Fault={session.FaultMessage}");
@@ -246,6 +250,11 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
             if (sessionRestore) session.SetRestoring(false);
         }
     }
+
+    internal Task<SessionViewModel?> OpenPortForControlAsync(string portName, CancellationToken cancellationToken = default) =>
+        OpenPortAsync(portName, sessionRestore: false, activate: false, cancellationToken: cancellationToken);
+
+    internal bool IsDiscoveredForControl(string portName) => _discoveredPorts.Contains(portName);
 
     internal async Task TogglePortAsync(string portName)
     {
@@ -381,6 +390,51 @@ public partial class SessionWorkspaceViewModel : ObservableObject, IAsyncDisposa
         {
             if (!await TryCloseSessionAsync(session)) return false;
         }
+        NotifyCommandStates();
+        return true;
+    }
+
+    internal Task<bool> CloseSessionForControlAsync(SessionViewModel session, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return TryCloseSessionAsync(session);
+    }
+
+    internal bool MoveSessionToPaneForControl(SessionViewModel session, bool right, out string error)
+    {
+        error = string.Empty;
+        if (!Sessions.Contains(session))
+        {
+            error = "SESSION_NOT_FOUND";
+            return false;
+        }
+        if (right)
+        {
+            if (RightSessions.Contains(session))
+            {
+                session.IsInRightPane = true;
+                return true;
+            }
+            SessionViewModel? left = Sessions.FirstOrDefault(item => !ReferenceEquals(item, session) && !RightSessions.Contains(item));
+            if (left is null)
+            {
+                error = "SPLIT_NEEDS_OTHER_SESSION";
+                return false;
+            }
+            session.IsInRightPane = true;
+            if (!RightSessions.Contains(session)) RightSessions.Add(session);
+            SelectedRightSession = session;
+            SelectedSession = left;
+            _callbacks.SelectPort(left.PortName);
+            NotifyCommandStates();
+            return true;
+        }
+
+        RightSessions.Remove(session);
+        session.IsInRightPane = false;
+        SelectedSession = session;
+        _callbacks.SelectPort(session.PortName);
+        if (ReferenceEquals(SelectedRightSession, session)) SelectedRightSession = RightSessions.LastOrDefault();
         NotifyCommandStates();
         return true;
     }

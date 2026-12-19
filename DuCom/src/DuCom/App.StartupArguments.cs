@@ -4,13 +4,22 @@ using System.Text.Json;
 
 namespace DuCom;
 
+internal sealed record ControlStartupOptions(bool Enabled, bool SerialRead, bool EnableWrite);
+
 internal static class StartupOptions
 {
     internal static (bool Enabled, bool SerialRead) ResolveControlAccess(IReadOnlyDictionary<string, string> args)
     {
+        ControlStartupOptions options = ResolveControlOptions(args);
+        return (options.Enabled, options.SerialRead);
+    }
+
+    internal static ControlStartupOptions ResolveControlOptions(IReadOnlyDictionary<string, string> args)
+    {
         bool Enabled(string key) => args.TryGetValue(key, out string? value) && bool.TryParse(value, out bool flag) && flag;
         bool control = Enabled("enable-control");
-        return (control, control && Enabled("allow-serial-read"));
+        bool write = control && Enabled("enable-write");
+        return new(control, control && Enabled("allow-serial-read"), write);
     }
 
     internal static Dictionary<string, string> ParseArguments(string[] values)

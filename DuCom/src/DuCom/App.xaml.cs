@@ -80,8 +80,8 @@ public partial class App : Application, IDisposable
             + $"DpiScale={Services.DensityService.DpiScale:F2}; Factor={Services.DensityService.Factor:F2}");
 
         _compositionRoot = new CompositionRoot();
-        var control = StartupOptions.ResolveControlAccess(arguments);
-        if (control.Enabled) _compositionRoot.StartLocalControl(control.SerialRead);
+        var control = StartupOptions.ResolveControlOptions(arguments);
+        if (control.Enabled) _compositionRoot.StartLocalControl(control.SerialRead, control.EnableWrite);
         DiagnosticLog?.Information("Creating main window.");
         MainWindow = _compositionRoot.CreateMainWindow();
         Services.TaskbarIconService.Attach(MainWindow);

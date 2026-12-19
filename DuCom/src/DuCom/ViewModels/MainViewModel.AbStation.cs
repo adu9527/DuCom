@@ -185,9 +185,17 @@ public partial class MainViewModel
             string? selectedFile = null;
             if (selectFirmware)
             {
-                selectedFile = PickAbFirmware(picker => picker.ShowDialog(owner),
-                    GetResourceString(eraseGeneration.HasValue ? "Ab.SelectEraseFirmware" : "Ab.SelectFirmware"),
-                    GetResourceString("Ab.FirmwareFilter"));
+                if (_abCliFirmwarePath is { Length: > 0 } cliFirmware)
+                {
+                    selectedFile = cliFirmware;
+                    _abCliFirmwarePath = null;
+                }
+                else
+                {
+                    selectedFile = PickAbFirmware(picker => picker.ShowDialog(owner),
+                        GetResourceString(eraseGeneration.HasValue ? "Ab.SelectEraseFirmware" : "Ab.SelectFirmware"),
+                        GetResourceString("Ab.FirmwareFilter"));
+                }
                 if (string.IsNullOrEmpty(selectedFile))
                 {
                     result = "PICK_CANCELLED"; Show("Ab.CancelledSelection"); return;
@@ -456,6 +464,10 @@ public partial class MainViewModel
         }
         finally
         {
+            _abLastRunResult = result;
+            _abLastRunSucceeded = flashed || result == "BUILT";
+            _abLastRunFlashed = flashed;
+            _abCliFirmwarePath = null;
             OnPropertyChanged(nameof(AbRecoveryNeeded));
             AbCanPause = false;
             _abProbe?.Withdraw(); _abProbe = null;

@@ -53,11 +53,12 @@ internal sealed class CompositionRoot : IAsyncDisposable
     private readonly CancellationTokenSource _controlStop = new();
     private Task? _controlLoop;
 
-    internal void StartLocalControl(bool allowSerialRead)
+    internal void StartLocalControl(bool allowSerialRead, bool enableWrite = false)
     {
         var dispatcher = System.Windows.Application.Current.Dispatcher;
+        _mainViewModel.ConfigureFullControl(enableWrite, allowSerialRead);
         _mainViewModel.EnableLogSharingMenu();
-        if (allowSerialRead)
+        if (allowSerialRead || enableWrite)
         {
             _mainViewModel.EnableSerialSnapshotQueries(() =>
             {

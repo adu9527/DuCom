@@ -98,8 +98,8 @@ public partial class MainViewModel
         ShowTabs,
         LogFontSize,
         LogFontFamily,
-        ((App)Application.Current).CurrentLanguage,
-        StartupOptions.NormalizeThemeMode(((App)Application.Current).CurrentThemeMode),
+        (Application.Current as App)?.CurrentLanguage ?? "en-US",
+        StartupOptions.NormalizeThemeMode((Application.Current as App)?.CurrentThemeMode ?? "Dark"),
         ShowPortType,
         SearchOpacity,
         IsSidebarVisible,
@@ -209,14 +209,14 @@ public partial class MainViewModel
             TelnetUsername = snapshot.TelnetUsername ?? string.Empty;
             AutoCheckUpdates = snapshot.AutoCheckUpdates;
             SkippedUpdateVersion = snapshot.SkippedUpdateVersion;
-            if (!string.IsNullOrWhiteSpace(snapshot.Language))
+            if (!string.IsNullOrWhiteSpace(snapshot.Language) && Application.Current is App languageApp)
             {
-                ((App)Application.Current).ApplyLanguage(snapshot.Language);
+                languageApp.ApplyLanguage(snapshot.Language);
             }
 
-            if (!((App)Application.Current).IsThemeSpecifiedOnCommandLine)
+            if (Application.Current is App themeApp && !themeApp.IsThemeSpecifiedOnCommandLine)
             {
-                ((App)Application.Current).ApplyTheme(snapshot.ThemeMode);
+                themeApp.ApplyTheme(snapshot.ThemeMode);
             }
 
             SystemPowerService.SetPreventSleep(PreventSleep);

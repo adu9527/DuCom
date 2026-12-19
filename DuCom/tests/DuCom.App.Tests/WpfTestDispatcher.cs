@@ -25,4 +25,7 @@ internal static class WpfTestDispatcher
     });
 
     internal static void Run(Action test) => Shared.Value.Invoke(test);
+
+    internal static void RunAsync(Func<Task> test) =>
+        Shared.Value.InvokeAsync(test).Task.Unwrap().GetAwaiter().GetResult();
 }

@@ -77,6 +77,10 @@ public partial class MainViewModel
         get
         {
             if (_grant is { IsEnabled: false }) DropGrant();
+            if (_controlFullEnabled)
+            {
+                return _fullControlRegistry ??= CreateFullControlRegistry();
+            }
             return _controlCommands ??= CreateControlRegistry(this);
         }
     }
@@ -85,7 +89,7 @@ public partial class MainViewModel
     internal void EnableSerialSnapshotQueries(Func<SerialSnapshot> capture)
     {
         _serialCapture = capture;
-        _controlCommands = CreateControlRegistry(this, capture);
+        RebuildControlRegistry();
     }
 
     internal static global::DuCom.Automation.CommandRegistry CreateControlRegistry(

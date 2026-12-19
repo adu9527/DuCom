@@ -221,6 +221,7 @@ public partial class MainViewModel : ApplicationSettingsViewModel, IAsyncDisposa
         }
 
         _disposed = true;
+        _controlJobs.CancelAll();
         long phaseStart = System.Diagnostics.Stopwatch.GetTimestamp();
         void Phase(string name)
         {

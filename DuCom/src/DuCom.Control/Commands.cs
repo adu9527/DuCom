@@ -17,27 +17,44 @@ public sealed record Reply(int SchemaVersion, Guid RequestId, string Command, st
 }
 
 // Access is assigned by the host, never deserialized from a client request.
-public enum CommandAccess { LocalOnly, ReadOnly, ViewState }
+// Write commands remain hidden and denied over IPC unless the host explicitly enables writes.
+public enum CommandAccess { LocalOnly, ReadOnly, ViewState, Write }
 
 public sealed record CommandSpec(string Id, string Usage, Func<Request, Reply> Execute,
     CommandAccess Access = CommandAccess.LocalOnly);
 
-// Only short, cancellation-aware reads. Long-running jobs need a separate lifecycle.
+// Only short, cancellation-aware reads. Long-running jobs use the JobManager lifecycle.
 public sealed record AsyncQuery(string Id, string Usage, Func<Request, CancellationToken, Task<Reply>> ExecuteAsync);
+
+// Short cancellation-aware operations (including writes) whose result must be returned directly.
+public sealed record AsyncCommand(string Id, string Usage, CommandAccess Access,
+    Func<Request, CancellationToken, Task<Reply>> ExecuteAsync);
 
 public sealed class CommandRegistry
 {
     private readonly Dictionary<string, CommandSpec> _commands = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AsyncQuery> _queries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AsyncCommand> _asyncCommands = new(StringComparer.Ordinal);
+    private readonly bool _allowWrites;
 
-    public CommandRegistry(IEnumerable<CommandSpec> commands, IEnumerable<AsyncQuery>? queries = null)
+    public CommandRegistry(
+        IEnumerable<CommandSpec> commands,
+        IEnumerable<AsyncQuery>? queries = null,
+        IEnumerable<AsyncCommand>? asyncCommands = null,
+        bool allowWrites = false)
     {
+        _allowWrites = allowWrites;
         foreach (var item in commands) Register(item);
         Register(new("commands.list", "commands list [--details]", Describe, CommandAccess.ReadOnly));
         foreach (var query in queries ?? [])
         {
             Register(new(query.Id, query.Usage, r => Reply.Error(r, "ASYNC_REQUIRED"), CommandAccess.ReadOnly));
             _queries.Add(query.Id, query);
+        }
+        foreach (var command in asyncCommands ?? [])
+        {
+            Register(new(command.Id, command.Usage, r => Reply.Error(r, "ASYNC_REQUIRED"), command.Access));
+            _asyncCommands.Add(command.Id, command);
         }
     }
 
@@ -58,12 +75,23 @@ public sealed class CommandRegistry
         return request.Arguments switch
         {
             [] => Reply.Ok(request, items.Select(x => new { x.Id, x.Usage })),
-            ["--details"] => Reply.Ok(request, items.Select(x => new { x.Id, x.Usage, access = x.Access.ToString(), isAsync = _queries.ContainsKey(x.Id) })),
+            ["--details"] => Reply.Ok(request, items.Select(x => new
+            {
+                x.Id,
+                x.Usage,
+                access = x.Access.ToString(),
+                isAsync = _queries.ContainsKey(x.Id) || _asyncCommands.ContainsKey(x.Id),
+            })),
             _ => Reply.Error(request, "INVALID_ARGUMENT")
         };
     }
 
-    private static bool IsExposed(CommandSpec spec) => spec.Access is CommandAccess.ReadOnly or CommandAccess.ViewState;
+    private bool IsExposed(CommandSpec spec) => spec.Access switch
+    {
+        CommandAccess.ReadOnly or CommandAccess.ViewState => true,
+        CommandAccess.Write => _allowWrites,
+        _ => false,
+    };
 
     private static string? Invalid(Request request)
     {
@@ -87,8 +115,18 @@ public sealed class CommandRegistry
         if (token.IsCancellationRequested) return Reply.Error(request, "CANCELLED");
         try
         {
-            if (!_queries.TryGetValue(request.Command, out var query)) return spec.Execute(request);
-            var work = query.ExecuteAsync(request, token);
+            Func<CancellationToken, Task<Reply>>? executeAsync = null;
+            if (_asyncCommands.TryGetValue(request.Command, out AsyncCommand? asyncCommand))
+            {
+                executeAsync = ct => asyncCommand.ExecuteAsync(request, ct);
+            }
+            else if (_queries.TryGetValue(request.Command, out AsyncQuery? query))
+            {
+                executeAsync = ct => query.ExecuteAsync(request, ct);
+            }
+
+            if (executeAsync is null) return spec.Execute(request);
+            Task<Reply> work = executeAsync(token);
             try { return await work.WaitAsync(token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

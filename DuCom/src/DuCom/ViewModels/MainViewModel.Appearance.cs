@@ -63,7 +63,11 @@ public partial class MainViewModel
 
     private void SyncAppearanceSelection()
     {
-        App app = (App)Application.Current;
+        if (Application.Current is not App app)
+        {
+            return;
+        }
+
         IsChineseLanguage = app.CurrentLanguage == "zh-CN";
         IsEnglishLanguage = app.CurrentLanguage == "en-US";
         OnPropertyChanged(nameof(AbPlanLabel));
