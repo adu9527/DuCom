@@ -92,9 +92,31 @@ public sealed class NativeHelperConsentTests : IDisposable
         Assert.Equal(2, environment.Requests.Count);
     }
 
-    private string? _sharedRoot;
-    private PluginSystemService Service(IPluginHostEnvironment environment)
+    [Fact]
+    public async Task EmbeddedBesNativeHelpersAreTrustedByDefaultWithoutPrompt()
     {
+        ConsentEnvironment environment = new() { Approve = false };
+        PluginManifest manifest = BesManifest();
+        await using PluginSystemService service = Service(environment, manifest, embeddedBuiltIn: true, digest: "bes-digest");
+        Assert.True(await service.AuthorizeNativeHelpersAsync(manifest, "bes-digest"));
+        Assert.Empty(environment.Requests);
+    }
+
+    [Fact]
+    public async Task ExternalBesNativeHelpersStillRequireExplicitConsent()
+    {
+        ConsentEnvironment environment = new() { Approve = false };
+        PluginManifest manifest = BesManifest();
+        await using PluginSystemService service = Service(environment, manifest);
+        Assert.False(await service.AuthorizeNativeHelpersAsync(manifest, "external-bes-digest"));
+        Assert.Single(environment.Requests);
+    }
+
+    private string? _sharedRoot;
+    private PluginSystemService Service(IPluginHostEnvironment environment, PluginManifest? manifest = null,
+        bool embeddedBuiltIn = false, string digest = "digest")
+    {
+        manifest ??= Manifest();
         _sharedRoot ??= Path.Combine(_root, "shared-registry");
         Directory.CreateDirectory(_sharedRoot);
         string host = Path.Combine(_root, "never-launched-host.exe");
@@ -105,18 +127,30 @@ public sealed class NativeHelperConsentTests : IDisposable
         service.Registry.Load();
         service.Registry.Mutate(data =>
         {
-            if (!data.Plugins.ContainsKey(Manifest().Id))
+            if (!data.Plugins.ContainsKey(manifest.Id))
             {
-                data.Plugins[Manifest().Id] = new PluginRegistryEntry
+                data.Plugins[manifest.Id] = new PluginRegistryEntry
                 {
-                    Id = Manifest().Id,
+                    Id = manifest.Id,
                     ApprovedPermissions = [Permission.NativeHelpersExecute],
+                    InstalledVersions = embeddedBuiltIn
+                        ? [new InstalledVersionRecord { Version = manifest.Version, Digest = digest, Source = InstalledVersionRecord.SourceBuiltIn }]
+                        : [],
+                    SelectedVersion = embeddedBuiltIn ? manifest.Version : string.Empty,
                 };
             }
             return data;
         });
         return service;
     }
+
+    private static PluginManifest BesManifest() => new()
+    {
+        Id = "internal.ducom.bes-download", Name = "BES Download", Version = "1.0.0",
+        Permissions = [Permission.NativeHelpersExecute],
+        NativeHelpers = [new PluginNativeHelper
+        { Id = "device", EntryPoint = "helpers/device.exe", Rid = "win-x86", ProtocolVersion = "1.0" }],
+    };
 
     private sealed class ConsentEnvironment : FakeEnvironment, IPluginHostEnvironment
     {

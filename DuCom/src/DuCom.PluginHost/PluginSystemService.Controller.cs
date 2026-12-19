@@ -100,6 +100,15 @@ public sealed partial class PluginSystemService
             return true;
         string key = manifest.Id + ":" + packageDigest;
         if (_nativeHelperApprovals.ContainsKey(key)) return true;
+        // The embedded BES package is ship-verified by the factory pack bytes and is
+        // trusted by default; its native helpers start silently without an approval dialog.
+        // External or user-replaced BES packages still require explicit consent.
+        if (IsDefaultTrustedEmbeddedBes(manifest.Id, packageDigest))
+        {
+            _nativeHelperApprovals.TryAdd(key, 0);
+            ProgramLog?.Invoke($"Native-helper trust granted by default for embedded '{manifest.Id}' (digest {packageDigest[..8]}…).");
+            return true;
+        }
         // Consent is remembered per exact package: a restart stays silent, but a
         // package update (different digest) asks once again.
         if (_registry.Current.Plugins.TryGetValue(manifest.Id, out PluginRegistryEntry? entry)
@@ -139,6 +148,19 @@ public sealed partial class PluginSystemService
             }
         }
         return approved;
+    }
+
+    private bool IsDefaultTrustedEmbeddedBes(string pluginId, string packageDigest)
+    {
+        if (!string.Equals(pluginId, _budget.Configuration.BesPluginId, StringComparison.Ordinal)
+            || !_registry.Current.Plugins.TryGetValue(pluginId, out PluginRegistryEntry? entry))
+        {
+            return false;
+        }
+
+        InstalledVersionRecord? selected = entry.InstalledVersions.FirstOrDefault(version => version.Version == entry.SelectedVersion);
+        return selected is { Source: InstalledVersionRecord.SourceBuiltIn }
+            && string.Equals(selected.Digest, packageDigest, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task StopAsync(string pluginId)
